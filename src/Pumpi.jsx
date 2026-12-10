@@ -1,19 +1,10 @@
 import { useState, useEffect, useRef } from "react";
-import { supabase, saveWithRetry, deleteWithRetry } from "./lib/supabase";
-import {
-  STORAGE_KEY,
-  PENDING_KEY,
-  getDeletedSessionIds,
-  addDeletedSessionId,
-  removeDeletedSessionId,
-  mergeSessions,
-  sortSessions,
-} from "./lib/storage";
+import { supabase } from "./lib/supabase";
 import { getTimeTheme } from "./lib/themes";
-import { shouldSyncSession, markSessionUpdated } from "./lib/sync";
+import { sortSessions } from "./lib/sessionHistory";
+import { syncWorkouts } from "./lib/sync";
 import { calcDuration, formatLongDateBR } from "./lib/utils";
 
-import LoginScreen from "./components/LoginScreen";
 import SessionView from "./components/SessionView";
 import FriendsView from "./components/FriendsView";
 import MetricsView from "./components/MetricsView";
@@ -22,9 +13,9 @@ import ManualSessionModal from "./components/ManualSessionModal";
 import CelebrationModal from "./components/CelebrationModal";
 import WorkoutPlansView from "./components/WorkoutPlansView";
 
-export default function Pumpi() {
+export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, onRecover }) {
   const [data, setData] = useState({ sessions: [] });
-  const [user, setUser] = useState(null);
+  const [storageError, setStorageError] = useState(false);
   const [profile, setProfile] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
   const [tab, setTab] = useState("home");
@@ -38,6 +29,12 @@ export default function Pumpi() {
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState(null);
   
 
+  const alive = useRef(true);
+  const syncing = useRef(null);
+  const localWrites = useRef(0);
+  const syncRequested = useRef(false);
+  const connectedUser = useRef(null);
+  connectedUser.current = user?.id;
   const touchStartY = useRef(0);
   const T = theme;
 
@@ -47,235 +44,111 @@ export default function Pumpi() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
-
-    const id = setInterval(() => {
-      if (tab !== "session") loadData(user.id);
-    }, 15 * 60 * 1000);
-
-    return () => clearInterval(id);
-  }, [user, tab]);
+    alive.current = true;
+    store.read().then((snapshot) => {
+      if (alive.current) {
+        setData(snapshot);
+        setLoaded(true);
+        if (snapshot.outbox.length) setSyncStatus("pending");
+      }
+    }).catch(() => {
+      if (alive.current) setStorageError(true);
+    });
+    return () => { alive.current = false; };
+  }, [store]);
 
   useEffect(() => {
-    let alive = true;
-
-  const init = async () => {
-  try {
-    const local = localStorage.getItem(STORAGE_KEY);
-
-    if (local) {
-      setData(JSON.parse(local));
+    if (!user?.id || !loaded) {
+      setProfile(null);
+      setPendingCount(0);
+      return;
     }
+    loadData();
+    const id = setInterval(loadData, 30000);
+    window.addEventListener("online", loadData);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("online", loadData);
+    };
+  }, [user?.id, loaded]);
 
-    if (alive) {
-      setLoaded(true);
-    }
-
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!alive) return;
-
-    if (session?.user) {
-      setUser(session.user);
-      loadData(session.user.id);
-    }
-  } catch (e) {
-    console.error("Init falhou:", e?.message || e);
-
-    try {
-      const local = localStorage.getItem(STORAGE_KEY);
-      if (local) setData(JSON.parse(local));
-    } catch {}
-
-    if (alive) {
-      setLoaded(true);
-    }
-  }
-};
-
-init();
-
-const {
-  data: { subscription },
-} = supabase.auth.onAuthStateChange(async (event, session) => {
-  if (event === "SIGNED_IN" && session?.user) {
-    setUser(session.user);
-
-    const local = localStorage.getItem(STORAGE_KEY);
-    if (local) setData(JSON.parse(local));
-
-    setLoaded(true);
-    loadData(session.user.id);
-  }
-
-  if (event === "SIGNED_OUT") {
-    setUser(null);
-    setProfile(null);
-    setData({ sessions: [] });
-    setPendingCount(0);
-  }
-});
-
-return () => {
-  alive = false;
-  subscription.unsubscribe();
-};  
-  }, []);
-  
-  const loadData = async (uid) => {
-    try {
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", uid)
-        .maybeSingle();
-
-      if (prof) setProfile(prof);
-
-      const local = localStorage.getItem(STORAGE_KEY);
-      const localSessions = local ? JSON.parse(local).sessions || [] : [];
-
-      const deletedIds = getDeletedSessionIds();
-
-      const visibleLocal = localSessions.filter(
-        (s) => !deletedIds.includes(String(s.id))
-      );
-
-      const { data: rows, error } = await supabase
-        .from("sessions")
-        .select("*")
-        .eq("user_id", uid)
-        .order("id", { ascending: false })
-        .limit(150);
-
-      if (error) throw error;
-
-      const remote = (rows || []).map((row) => ({
-        ...row.data,
-        id: row.id,
-        updatedAt: row.updated_at ? Date.parse(row.updated_at) : row.id,
-      }));
-
-      const merged = mergeSessions(
-        remote.filter((s) => !deletedIds.includes(String(s.id))),
-        visibleLocal
-      );
-
-      setData({ sessions: merged });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessions: merged }));
-
-      const { data: pending } = await supabase
-        .from("friendships")
-        .select("*")
-        .eq("receiver_id", uid)
-        .eq("status", "pending");
-
-      if (pending) setPendingCount(pending.length);
-
-      try {
-        const pendingSync = JSON.parse(
-          localStorage.getItem(PENDING_KEY) || "[]"
-        ).map(String);
-
-        if (pendingSync.length > 0) {
-          for (const id of pendingSync) {
-            const session = merged.find((s) => String(s.id) === id);
-            if (session) await saveWithRetry(session, uid);
-          }
-
-          localStorage.removeItem(PENDING_KEY);
-        }
-      } catch {}
-    } catch (e) {
-      console.error("loadData falhou:", e);
-
-      try {
-        const local = localStorage.getItem(STORAGE_KEY);
-        if (local) setData(JSON.parse(local));
-      } catch {}
-    }
-  };
-
-  const saveSession = async (session, uid = user?.id) => {
-    if (!uid) return false;
+  function loadData() {
+    const uid = user?.id;
+    const available = () => alive.current && connectedUser.current === uid && navigator.onLine;
+    if (!uid || !available()) return Promise.resolve();
+    if (syncing.current) return syncing.current;
 
     setSyncStatus("saving");
-
-    const ok = await saveWithRetry(session, uid);
-
-    if (ok) {
-      setSyncStatus("saved");
-      setTimeout(() => setSyncStatus(null), 3000);
-
-      try {
-        const pending = JSON.parse(
-          localStorage.getItem(PENDING_KEY) || "[]"
-        ).map(String);
-
-        localStorage.setItem(
-          PENDING_KEY,
-          JSON.stringify(pending.filter((id) => id !== String(session.id)))
-        );
-      } catch {}
-
-      return true;
-    }
-
-    setSyncStatus("error");
-    setTimeout(() => setSyncStatus(null), 5000);
-
-    try {
-      const pending = JSON.parse(
-        localStorage.getItem(PENDING_KEY) || "[]"
-      ).map(String);
-
-      if (!pending.includes(String(session.id))) {
-        localStorage.setItem(
-          PENDING_KEY,
-          JSON.stringify([...pending, String(session.id)])
-        );
-      }
-    } catch {}
-
-    setTimeout(async () => {
-      if (!uid) return;
-
-      const ok2 = await saveWithRetry(session, uid);
-
-      if (ok2) {
-        setSyncStatus("saved");
-        setTimeout(() => setSyncStatus(null), 3000);
-
-        try {
-          const pending = JSON.parse(
-            localStorage.getItem(PENDING_KEY) || "[]"
-          ).map(String);
-
-          localStorage.setItem(
-            PENDING_KEY,
-            JSON.stringify(pending.filter((id) => id !== String(session.id)))
-          );
-        } catch {}
-      }
-    }, 10000);
-
-    return false;
-  };
-
-  const save = async (nextData) => {
-    const normalized = {
-      ...nextData,
-      sessions: sortSessions(nextData.sessions || []),
+    const updateStatus = (status) => {
+      if (available()) setSyncStatus(status);
     };
+    const signal = AbortSignal.timeout(8000);
+    Promise.allSettled([
+      supabase.from("profiles").select("*").eq("id", uid).maybeSingle().abortSignal(signal)
+        .then(({ data }) => { if (available() && data) setProfile(data); }),
+      supabase.from("friendships").select("id", { count: "exact", head: true })
+        .eq("receiver_id", uid).eq("status", "pending").abortSignal(signal)
+        .then(({ count }) => { if (available() && count !== null) setPendingCount(count); }),
+    ]);
 
-    setData(normalized);
+    syncing.current = syncWorkouts(store, uid, available, (snapshot) => {
+      if (available() && localWrites.current === 0) setData(snapshot);
+    }).then((ok) => updateStatus(ok === null ? null : ok ? "saved" : "pending"))
+      .catch(() => updateStatus("pending"))
+      .finally(() => {
+        syncing.current = null;
+        if (syncRequested.current && available()) {
+          syncRequested.current = false;
+          loadData();
+        }
+      });
+    return syncing.current;
+  }
 
+  const persist = async (optimistic, write) => {
+    localWrites.current++;
+    setData(optimistic);
+    let saved = false;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-    } catch {}
+      await write();
+      saved = true;
+    } catch {
+      if (alive.current) setStorageError(true);
+    } finally {
+      localWrites.current--;
+    }
+    if (!alive.current) return saved;
+    if (localWrites.current === 0) {
+      store.read().then((snapshot) => {
+        if (alive.current && localWrites.current === 0) setData(snapshot);
+      }).catch(() => setStorageError(true));
+    }
+    if (saved) setStorageError(false);
+    return saved;
   };
+
+  const commit = async (collection, id, value) => {
+    const saved = await persist((state) => {
+      const items = state[collection];
+      const present = items.some((item) => String(item.id) === String(id));
+      let next = items.filter((item) => String(item.id) !== String(id));
+      if (value) next = present
+        ? items.map((item) => String(item.id) === String(id) ? value : item)
+        : [value, ...items];
+      return { ...state, [collection]: next };
+    }, () => store.commit(collection, id, value));
+
+    if (saved && alive.current) {
+      if (user) setSyncStatus("pending");
+      if (syncing.current) syncRequested.current = true;
+      else loadData();
+    }
+    return saved;
+  };
+
+  const savePreference = (name, value) => persist((state) => ({
+    ...state, preferences: { ...state.preferences, [name]: value },
+  }), () => store.savePreference(name, value));
 
   const newSession = async () => {
     const now = Date.now();
@@ -292,15 +165,11 @@ return () => {
       updatedAt: now,
     };
 
-    await save({
-      ...data,
-      sessions: [session, ...data.sessions],
-    });
+    if (!await commit("sessions", session.id, session)) return;
 
     setActiveSession(session.id);
     setTab("session");
 
-    saveSession(session);
   };
 
   const startSessionFromPlan = async (plan) => {
@@ -328,127 +197,53 @@ return () => {
       updatedAt: now,
     };
 
-    await save({
-      ...data,
-      sessions: [session, ...data.sessions],
-    });
+    if (!await commit("sessions", session.id, session)) return;
 
     setActiveSession(session.id);
     setTab("session");
 
-    saveSession(session);
   };
 
   const updateSession = async (updated) => {
-    const withTimestamp = markSessionUpdated(updated);
-
-    await save({
-      ...data,
-      sessions: data.sessions.map((session) =>
-        String(session.id) === String(withTimestamp.id)
-          ? withTimestamp
-          : session
-      ),
-    });
-
-    setActiveSession(withTimestamp.id);
-
-    if (shouldSyncSession(withTimestamp)) {
-      saveSession(withTimestamp);
+    const value = { ...updated, updatedAt: Date.now() };
+    if (await commit("sessions", updated.id, value)) {
+      setActiveSession(updated.id);
+      return true;
     }
+    return false;
   };
 
   const finishSession = async () => {
-    const session = data.sessions.find(
-      (s) => String(s.id) === String(activeSession)
-    );
-
+    const session = data.sessions.find((item) => String(item.id) === String(activeSession));
     if (!session) return;
-
-    const updated = markSessionUpdated({
-      ...session,
-      status: "done",
-      finishedAt: Date.now(),
-    });
-
-    await save({
-      ...data,
-      sessions: data.sessions.map((item) =>
-        String(item.id) === String(activeSession) ? updated : item
-      ),
-    });
-
-    setCelebration(true);
-    saveSession(updated);
-  };
-
-  const deleteSession = async (id) => {
-    addDeletedSessionId(id);
-
-    await save({
-      ...data,
-      sessions: data.sessions.filter((s) => String(s.id) !== String(id)),
-    });
-
-    setActiveSession(null);
-    setTab("home");
-
-    if (user) {
-      setSyncStatus("saving");
-
-      const ok = await deleteWithRetry(id, user.id);
-
-      if (ok) {
-        removeDeletedSessionId(id);
-        setSyncStatus("saved");
-        setTimeout(() => setSyncStatus(null), 3000);
-      } else {
-        setSyncStatus("error");
-        setTimeout(() => setSyncStatus(null), 5000);
-      }
+    if (await updateSession({ ...session, status: "done", finishedAt: Date.now() })) {
+      setCelebration(true);
     }
   };
 
+  const deleteSession = async (id) => {
+    if (!await commit("sessions", id, null)) return;
+    setActiveSession(null);
+    setTab("home");
+    setConfirmDeleteSessionId(null);
+  };
+
   const saveManualSession = async (session) => {
-    await save({
-      ...data,
-      sessions: [session, ...data.sessions],
-    });
+    if (!await commit("sessions", session.id, session)) return;
 
     setShowManual(false);
     setActiveSession(null);
     setTab("home");
 
-    saveSession(session);
-  };
-
-  const logout = async () => {
-    await supabase.auth.signOut();
-
-    setUser(null);
-    setProfile(null);
-    setData({ sessions: [] });
-    setPendingCount(0);
-
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {}
   };
 
   const handleRefresh = async () => {
     if (refreshing) return;
-
     setRefreshing(true);
-
     try {
-      await Promise.race([
-        user?.id ? loadData(user.id) : Promise.resolve(),
-        new Promise((resolve) => setTimeout(() => resolve("timeout"), 8000)),
-      ]);
-    } catch (e) {
-      console.error("Refresh falhou:", e);
+      await loadData();
     } finally {
-      setRefreshing(false);
+      if (alive.current) setRefreshing(false);
     }
   };
 
@@ -510,15 +305,17 @@ return () => {
           color: T.green,
           spin: false,
         }
-      : syncStatus === "error"
+      : syncStatus === "pending"
       ? {
           icon: "!",
-          label: "Erro ao salvar",
+          label: "Pendente de sincronização",
           bg: `${T.danger}18`,
           color: T.danger,
           spin: false,
         }
       : null;
+
+  if (!loaded && storageError) return <p role="alert">Falha ao ler seus treinos. Recarregue para tentar novamente.</p>;
 
   if (!loaded) {
     return (
@@ -557,18 +354,6 @@ return () => {
     );
   }
 
-  if (!user) {
-    return (
-      <LoginScreen
-        theme={T}
-        onLogin={(loggedUser) => {
-          setUser(loggedUser);
-          loadData(loggedUser.id);
-        }}
-      />
-    );
-  }
-
   return (
     <div
       style={{
@@ -581,6 +366,7 @@ return () => {
         transition: "background 2s ease",
       }}
     >
+      {storageError && <p role="alert" style={{ color: T.text }}>Falha ao salvar no dispositivo. Tente novamente.</p>}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap');
         *{box-sizing:border-box;margin:0;padding:0;}
@@ -1046,7 +832,7 @@ return () => {
             <SessionView
               session={currentSession}
               onUpdate={updateSession}
-              onSave={saveSession}
+              onSave={updateSession}
               theme={T}
               onFinish={finishSession}
               data={data.sessions}
@@ -1109,19 +895,25 @@ return () => {
               theme={T}
               sessions={data.sessions}
               onStartFromPlan={startSessionFromPlan}
+              plans={data.plans}
+              onCommit={(id, plan) => commit("plans", id, plan)}
             />
           </div>
         )}
 
         {tab === "metrics" && (
           <div style={{ paddingBottom: "100px" }}>
-            <MetricsView sessions={data.sessions} theme={T} />
+            <MetricsView sessions={data.sessions} theme={T}
+              workoutDays={data.preferences.workoutDays}
+              onWorkoutDays={(days) => savePreference("workoutDays", days)}
+            />
           </div>
         )}
 
         {tab === "friends" && (
           <div style={{ paddingBottom: "100px" }}>
-            <FriendsView theme={T} user={user} sessions={data.sessions} />
+            {user ? <FriendsView theme={T} user={user} sessions={data.sessions} store={store} /> :
+              <p style={{ color: T.text }}>Entre na sua conta para usar amigos e batalhas.</p>}
           </div>
         )}
 
@@ -1131,7 +923,12 @@ return () => {
               profile={profile}
               sessions={data.sessions}
               theme={T}
-              onLogout={logout}
+              onLogout={onAccount}
+              onRecover={onRecover}
+              accountLabel={accountLabel}
+              onDisconnect={onLogout}
+              notifications={data.preferences.notifications}
+              onNotifications={(settings) => savePreference("notifications", settings)}
               user={user}
               syncStatus={syncStatus}
             />

@@ -1,300 +1,130 @@
-export const STORAGE_KEY = "pumpi_v1";
-export const PENDING_KEY = "pumpi_pending_sync";
-export const DELETED_KEY = "pumpi_deleted_sessions";
-export const WORKOUT_DAYS_KEY = "pumpi_workout_days";
-export const FRIENDS_CACHE_KEY = "pumpi_friends_cache";
-export const WORKOUT_PLANS_KEY = "pumpi_workout_plans";
-export const NOTIFICATION_SETTINGS_KEY = "pumpi_notification_settings";
+import { mergeSessions, sortSessions } from "./sessionHistory.js";
 
-const DEFAULT_WORKOUT_DAYS = [1, 2, 3, 4, 5];
+export const DEVICE_SCOPE = "device";
+export const ACCOUNT_SELECTION = "selection";
+export const LEGACY_BACKUP = "legacy-v1";
 
-const DEFAULT_NOTIFICATION_SETTINGS = {
+export const DEFAULT_WORKOUT_DAYS = [1, 2, 3, 4, 5];
+export const DEFAULT_NOTIFICATION_SETTINGS = {
   enabled: false,
   hour: "19:00",
-  days: [1, 2, 3, 4, 5],
+  days: DEFAULT_WORKOUT_DAYS,
   remindIfNoWorkout: true,
   streakReminder: true,
 };
 
-// ── Safe JSON ────────────────────────────────────────────────
-function readJSON(key, fallback) {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) : fallback;
-  } catch {
-    return fallback;
-  }
-}
+const legacyKeys = [
+  "pumpi_v1", "pumpi_pending_sync", "pumpi_deleted_sessions",
+  "pumpi_workout_days", "pumpi_friends_cache", "pumpi_workout_plans",
+  "pumpi_notification_settings",
+];
 
-function writeJSON(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
-}
-
-// ── Deleted IDs ──────────────────────────────────────────────
-export function getDeletedSessionIds() {
-  return readJSON(DELETED_KEY, []).map(String);
-}
-
-export function setDeletedSessionIds(ids) {
-  writeJSON(DELETED_KEY, [...new Set(ids.map(String))]);
-}
-
-export function addDeletedSessionId(id) {
-  setDeletedSessionIds([...getDeletedSessionIds(), String(id)]);
-}
-
-export function removeDeletedSessionId(id) {
-  setDeletedSessionIds(
-    getDeletedSessionIds().filter((x) => x !== String(id))
+export function validateLegacy(entries) {
+  const id = (value) => (typeof value === "string" && value.trim().length > 0) || Number.isSafeInteger(value);
+  const workouts = (value) => Array.isArray(value) && value.every((row) =>
+    row && id(row.id) && ["lower", "upper"].every((group) => row[group] == null || Array.isArray(row[group]))
   );
-}
-
-// ── Pending Sync ─────────────────────────────────────────────
-export function getPendingSyncIds() {
-  return readJSON(PENDING_KEY, []).map(String);
-}
-
-export function setPendingSyncIds(ids) {
-  writeJSON(PENDING_KEY, [...new Set(ids.map(String))]);
-}
-
-export function addPendingSyncId(id) {
-  setPendingSyncIds([...getPendingSyncIds(), String(id)]);
-}
-
-export function removePendingSyncId(id) {
-  setPendingSyncIds(
-    getPendingSyncIds().filter((x) => x !== String(id))
-  );
-}
-
-export function clearPendingSyncIds() {
-  try {
-    localStorage.removeItem(PENDING_KEY);
-  } catch {}
-}
-
-// ── Workout Days ─────────────────────────────────────────────
-export function getWorkoutDays() {
-  return readJSON(WORKOUT_DAYS_KEY, DEFAULT_WORKOUT_DAYS);
-}
-
-export function saveWorkoutDays(days) {
-  const normalized = Array.isArray(days) ? days : DEFAULT_WORKOUT_DAYS;
-  writeJSON(WORKOUT_DAYS_KEY, normalized);
-  return normalized;
-}
-
-// ── Notification Settings ────────────────────────────────────
-export function getNotificationSettings() {
-  return {
-    ...DEFAULT_NOTIFICATION_SETTINGS,
-    ...readJSON(NOTIFICATION_SETTINGS_KEY, DEFAULT_NOTIFICATION_SETTINGS),
+  const definitions = {
+    pumpi_v1: (value) => workouts(value?.sessions),
+    pumpi_pending_sync: (value) => Array.isArray(value) && value.every(id),
+    pumpi_deleted_sessions: (value) => Array.isArray(value) && value.every(id),
+    pumpi_workout_days: (value) => Array.isArray(value) && value.every((day) => Number.isInteger(day) && day >= 0 && day <= 6),
+    pumpi_workout_plans: workouts,
+    pumpi_friends_cache: (value) => value === null || (typeof value === "object" && !Array.isArray(value)),
+    pumpi_notification_settings: (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value),
   };
-}
-
-export function saveNotificationSettings(settings) {
-  const normalized = {
-    ...DEFAULT_NOTIFICATION_SETTINGS,
-    ...(settings || {}),
-    days: Array.isArray(settings?.days)
-      ? settings.days
-      : DEFAULT_NOTIFICATION_SETTINGS.days,
-  };
-
-  writeJSON(NOTIFICATION_SETTINGS_KEY, normalized);
-  return normalized;
-}
-
-export function clearNotificationSettings() {
-  try {
-    localStorage.removeItem(NOTIFICATION_SETTINGS_KEY);
-  } catch {}
-}
-
-// ── Friends Cache ────────────────────────────────────────────
-export function getFriendsCache() {
-  return readJSON(FRIENDS_CACHE_KEY, null);
-}
-
-export function saveFriendsCache(data) {
-  writeJSON(FRIENDS_CACHE_KEY, data);
-}
-
-export function clearFriendsCache() {
-  try {
-    localStorage.removeItem(FRIENDS_CACHE_KEY);
-  } catch {}
-}
-
-// ── Workout Plans / Fichas ───────────────────────────────────
-export function getWorkoutPlans() {
-  return readJSON(WORKOUT_PLANS_KEY, []);
-}
-
-export function saveWorkoutPlans(plans) {
-  const normalized = (plans || []).map((plan) => ({
-    ...plan,
-    lower: plan.lower || [],
-    upper: plan.upper || [],
-    updatedAt: plan.updatedAt || Date.now(),
+  return Object.fromEntries(Object.entries(entries).map(([key, raw]) => {
+    try {
+      return [key, definitions[key]?.(JSON.parse(raw)) === true];
+    } catch {
+      return [key, false];
+    }
   }));
-
-  writeJSON(WORKOUT_PLANS_KEY, normalized);
-  return normalized;
 }
 
-export function addWorkoutPlan(plan) {
-  const now = Date.now();
-
-  const newPlan = {
-    id: plan.id || now,
-    name: plan.name || "Nova ficha",
-    description: plan.description || "",
-    lower: plan.lower || [],
-    upper: plan.upper || [],
-    createdAt: plan.createdAt || now,
-    updatedAt: now,
-  };
-
-  const plans = getWorkoutPlans();
-  const next = [newPlan, ...plans];
-
-  return saveWorkoutPlans(next);
-}
-
-export function updateWorkoutPlan(planId, updatedPlan) {
-  const now = Date.now();
-
-  const plans = getWorkoutPlans().map((plan) =>
-    String(plan.id) === String(planId)
-      ? {
-          ...plan,
-          ...updatedPlan,
-          lower: updatedPlan.lower || plan.lower || [],
-          upper: updatedPlan.upper || plan.upper || [],
-          updatedAt: now,
-        }
-      : plan
-  );
-
-  return saveWorkoutPlans(plans);
-}
-
-export function deleteWorkoutPlan(planId) {
-  const plans = getWorkoutPlans().filter(
-    (plan) => String(plan.id) !== String(planId)
-  );
-
-  return saveWorkoutPlans(plans);
-}
-
-// ── Local Sessions ───────────────────────────────────────────
-export function getLocalSessions() {
-  const local = readJSON(STORAGE_KEY, {
-    sessions: [],
+export async function preserveLegacy(database, storage) {
+  const entries = {};
+  for (const key of legacyKeys) {
+    const raw = storage.getItem(key);
+    if (raw !== null) entries[key] = raw;
+  }
+  if (!Object.keys(entries).length) return;
+  await database.update(LEGACY_BACKUP, (existing) => existing ?? {
+    version: 1,
+    capturedAt: new Date().toISOString(),
+    entries,
+    valid: validateLegacy(entries),
   });
-
-  return sortSessions(local.sessions || []);
 }
 
-export function saveLocalSessions(sessions) {
-  const sorted = sortSessions(sessions || []);
+const empty = () => ({
+  sessions: [], plans: [], outbox: [], deletedSessions: {}, deletedPlans: {},
+  preferences: {}, friends: null,
+});
 
-  writeJSON(STORAGE_KEY, {
-    sessions: sorted,
-  });
-
-  return sorted;
+function replace(items, id, value) {
+  const remaining = items.filter((item) => String(item.id) !== id);
+  return value ? [value, ...remaining] : remaining;
 }
 
-export function clearLocalSessions() {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {}
-}
+export function createWorkoutStore(database, scope, newId = () => crypto.randomUUID()) {
+  const key = `workouts:${scope}`;
+  const read = async () => (await database.read(key)) ?? empty();
+  const update = (change) => database.update(key, (state) => change(state ?? empty()));
 
-// ── Session Helpers ──────────────────────────────────────────
-export function getSessionSortTime(session) {
-  const dateTime = Date.parse(session?.date);
+  function commit(collection, itemId, value) {
+    const id = String(itemId);
+    const deleted = collection === "sessions" ? "deletedSessions" : "deletedPlans";
+    const operationKey = newId();
 
-  if (!Number.isNaN(dateTime)) {
-    return dateTime;
+    return update((state) => {
+      const previous = state[collection].find((item) => String(item.id) === id);
+      const version = Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1, (state[deleted][id] ?? 0) + 1);
+      const record = value ? { ...value, updatedAt: version } : null;
+      const operation = { key: operationKey, collection, id, value: record, version };
+      const items = replace(state[collection], id, record);
+      const tombstones = { ...state[deleted], [id]: value ? null : operation.version };
+      if (value) delete tombstones[id];
+      return {
+        ...state,
+        [collection]: collection === "sessions" ? sortSessions(items) : items,
+        [deleted]: tombstones,
+        outbox: scope === DEVICE_SCOPE ? state.outbox : [...state.outbox, operation],
+      };
+    });
   }
 
-  return (
-    Number(
-      session?.finishedAt ??
-        session?.startedAt ??
-        session?.id ??
-        0
-    ) || 0
-  );
-}
+  function mergeRemote({ sessions, plans }) {
+    return update((state) => {
+      const pendingSessions = new Set(state.outbox.filter((op) => op.collection === "sessions").map((op) => op.id));
+      const available = sessions.filter((item) => !state.deletedSessions[item.id] && !pendingSessions.has(String(item.id)));
+      const local = state.sessions.filter((item) => !state.deletedSessions[item.id]);
+      const merged = { ...state, sessions: mergeSessions(available, local) };
 
-export function sortSessions(sessions = []) {
-  return [...sessions].sort((a, b) => {
-    const diff =
-      getSessionSortTime(b) -
-      getSessionSortTime(a);
+      if (plans) {
+        const pendingPlans = new Set(state.outbox.filter((op) => op.collection === "plans").map((op) => op.id));
+        for (const row of plans) {
+          const current = merged.plans.find((plan) => String(plan.id) === row.id);
+          if (pendingPlans.has(row.id) || (current?.updatedAt ?? 0) > row.version ||
+              (merged.deletedPlans[row.id] ?? 0) > row.version) continue;
+          merged.plans = replace(merged.plans, row.id, row.data);
+          if (!row.data) merged.deletedPlans = { ...merged.deletedPlans, [row.id]: row.version };
+        }
+      }
+      return merged;
+    });
+  }
 
-    if (diff !== 0) return diff;
-
-    return Number(b.id || 0) - Number(a.id || 0);
-  });
-}
-
-function mergeSessionPair(remote, local) {
-  if (!remote) return local;
-  if (!local) return remote;
-
-  const remoteUpdated = Number(
-    remote.updatedAt ||
-      remote.finishedAt ||
-      remote.startedAt ||
-      remote.id ||
-      0
-  );
-
-  const localUpdated = Number(
-    local.updatedAt ||
-      local.finishedAt ||
-      local.startedAt ||
-      local.id ||
-      0
-  );
-
-  return remoteUpdated >= localUpdated ? remote : local;
-}
-
-export function mergeSessions(remote = [], local = []) {
-  const remoteById = new Map(
-    remote.map((session) => [
-      String(session.id),
-      session,
-    ])
-  );
-
-  const localById = new Map(
-    local.map((session) => [
-      String(session.id),
-      session,
-    ])
-  );
-
-  const ids = new Set([
-    ...remoteById.keys(),
-    ...localById.keys(),
-  ]);
-
-  return sortSessions(
-    [...ids].map((id) =>
-      mergeSessionPair(
-        remoteById.get(id),
-        localById.get(id)
-      )
-    )
-  );
+  return {
+    read,
+    commit,
+    mergeRemote,
+    acknowledge: (key) => update((state) => ({
+      ...state, outbox: state.outbox.filter((operation) => operation.key !== key),
+    })),
+    savePreference: (name, value) => update((state) => ({
+      ...state, preferences: { ...state.preferences, [name]: value },
+    })),
+    saveFriends: (friends) => update((state) => ({ ...state, friends })),
+  };
 }

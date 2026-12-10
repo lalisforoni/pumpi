@@ -9,13 +9,12 @@ import {
   getNextLevel,
   getLevelPct,
 } from "../lib/gamification";
-import { getWorkoutDays, saveWorkoutDays } from "../lib/storage";
+import { DEFAULT_WORKOUT_DAYS } from "../lib/storage";
 
 const DAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-export default function MetricsView({ sessions, theme }) {
+export default function MetricsView({ sessions, theme, workoutDays = DEFAULT_WORKOUT_DAYS, onWorkoutDays }) {
   const T = theme;
-  const [workoutDays, setWorkoutDaysState] = useState(getWorkoutDays());
   const [showDayPicker, setShowDayPicker] = useState(false);
 
   const doneSessions = sessions.filter((s) => s.status === "done");
@@ -105,8 +104,7 @@ export default function MetricsView({ sessions, theme }) {
       ? workoutDays.filter((d) => d !== dow)
       : [...workoutDays, dow].sort();
 
-    setWorkoutDaysState(next);
-    saveWorkoutDays(next);
+    onWorkoutDays(next);
   };
 
   const Bar = ({ pct, color, h = 8 }) => (

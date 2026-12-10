@@ -1,26 +1,41 @@
 import { useState } from "react";
-import {
-  addWorkoutPlan,
-  deleteWorkoutPlan,
-  getWorkoutPlans,
-  updateWorkoutPlan,
-} from "../lib/storage";
 import AddMachineModal from "./AddMachineModal";
 import ExerciseRow from "./ExerciseRow";
+
+function PlanCard({ theme: T, children, onClick, style = {} }) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        background: T.bgCard,
+        border: `1px solid ${T.bgCardBorder}`,
+        borderRadius: "16px",
+        padding: "16px",
+        marginBottom: "10px",
+        cursor: onClick ? "pointer" : "default",
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 export default function WorkoutPlansView({
   theme,
   sessions,
   onStartFromPlan,
+  plans,
+  onCommit,
 }) {
   const T = theme;
 
-  const [plans, setPlans] = useState(getWorkoutPlans());
-  const [editingPlan, setEditingPlan] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const editingPlan = plans.find((plan) => String(plan.id) === String(editingId));
   const [modalGroup, setModalGroup] = useState(null);
 
   const emptyPlan = () => ({
-    id: Date.now(),
+    id: crypto.randomUUID(),
     name: "Treino A",
     description: "",
     lower: [],
@@ -30,26 +45,20 @@ export default function WorkoutPlansView({
   });
 
   const createPlan = () => {
-    const next = addWorkoutPlan(emptyPlan());
-    setPlans(next);
+    const plan = emptyPlan();
+    return onCommit(plan.id, plan);
   };
 
-  const removePlan = (id) => {
-    deleteWorkoutPlan(id);
-
-    const refreshedPlans = getWorkoutPlans();
-
-    setPlans(refreshedPlans);
-    setEditingPlan(null);
-    setModalGroup(null);
+  const removePlan = async (id) => {
+    if (await onCommit(id, null)) {
+      setEditingId(null);
+      setModalGroup(null);
+    }
   };
 
-  const savePlan = (plan) => {
-    const next = updateWorkoutPlan(plan.id, plan);
-    setPlans(next);
-
-    const refreshed = next.find((item) => String(item.id) === String(plan.id));
-    setEditingPlan(refreshed || null);
+  const savePlan = async (plan) => {
+    const updated = { ...plan, updatedAt: Date.now() };
+    await onCommit(plan.id, updated);
   };
 
   const updateExercise = (group, id, updatedExercise) => {
@@ -116,29 +125,12 @@ export default function WorkoutPlansView({
     { key: "upper", label: "Upper Body", color: T.blue },
   ];
 
-  const Card = ({ children, onClick, style = {} }) => (
-    <div
-      onClick={onClick}
-      style={{
-        background: T.bgCard,
-        border: `1px solid ${T.bgCardBorder}`,
-        borderRadius: "16px",
-        padding: "16px",
-        marginBottom: "10px",
-        cursor: onClick ? "pointer" : "default",
-        ...style,
-      }}
-    >
-      {children}
-    </div>
-  );
-
   if (editingPlan) {
     return (
       <div>
         <button
           type="button"
-          onClick={() => setEditingPlan(null)}
+          onClick={() => setEditingId(null)}
           style={{
             background: "none",
             border: "none",
@@ -153,7 +145,7 @@ export default function WorkoutPlansView({
           ← Voltar para fichas
         </button>
 
-        <Card>
+        <PlanCard theme={T}>
           <input
             value={editingPlan.name}
             onChange={(event) =>
@@ -192,7 +184,7 @@ export default function WorkoutPlansView({
               outline: "none",
             }}
           />
-        </Card>
+        </PlanCard>
 
         {groups.map((group) => (
           <div key={group.key} style={{ marginBottom: "22px" }}>
@@ -346,7 +338,7 @@ export default function WorkoutPlansView({
 
   return (
     <div>
-      <Card>
+      <PlanCard theme={T}>
         <p
           style={{
             color: T.text,
@@ -389,7 +381,7 @@ export default function WorkoutPlansView({
         >
           Criar nova ficha
         </button>
-      </Card>
+      </PlanCard>
 
       {plans.length === 0 ? (
         <div style={{ textAlign: "center", padding: "50px 20px" }}>
@@ -414,7 +406,7 @@ export default function WorkoutPlansView({
             (plan.lower?.length || 0) + (plan.upper?.length || 0);
 
           return (
-            <Card key={plan.id} onClick={() => setEditingPlan(plan)}>
+            <PlanCard theme={T} key={plan.id} onClick={() => setEditingId(plan.id)}>
               <div
                 style={{
                   display: "flex",
@@ -458,7 +450,7 @@ export default function WorkoutPlansView({
                   ›
                 </span>
               </div>
-            </Card>
+            </PlanCard>
           );
         })
       )}

@@ -1,25 +1,9 @@
-import { useState } from "react";
-import {
-  getNotificationSettings,
-  saveNotificationSettings,
-} from "../../lib/storage";
+import { DEFAULT_NOTIFICATION_SETTINGS } from "../../lib/storage";
 
-export default function NotificationSettings({ theme }) {
+export default function NotificationSettings({ theme, settings = DEFAULT_NOTIFICATION_SETTINGS, onChange }) {
   const T = theme;
 
-  const [settings, setSettings] = useState(
-    getNotificationSettings()
-  );
-
-  const update = (changes) => {
-    const next = {
-      ...settings,
-      ...changes,
-    };
-
-    setSettings(next);
-    saveNotificationSettings(next);
-  };
+  const update = (changes) => onChange({ ...settings, ...changes });
 
   const toggleDay = (day) => {
     const exists = settings.days.includes(day);
@@ -74,7 +58,7 @@ export default function NotificationSettings({ theme }) {
           fontFamily: "'DM Sans',sans-serif",
         }}
       >
-        Configure quando o Pumpi deve lembrar você de treinar.
+        As preferências ficam salvas neste dispositivo. O envio de lembretes ainda está indisponível.
       </p>
 
       <Row
