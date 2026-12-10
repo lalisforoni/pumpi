@@ -142,3 +142,52 @@ test("mantém treino após HTTP 503 e remove a operação depois da confirmaçã
   expect(row.data.status).toBe("active");
   expect(row.user_id).toBe(accountIds.a);
 });
+
+test("mostra apenas agregados da batalha e permite compartilhar e revogar o próprio placar", async ({ page, context }) => {
+  const battleId = "00000000-0000-4000-8000-000000000010";
+  const requests = [];
+  let opponentReads = 0;
+  let shared = false;
+  await context.route(`${authHost}/**`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (url.pathname === "/auth/v1/token") return route.fulfill({ json: session("a"), headers });
+    if (url.pathname === "/rest/v1/rpc/pumpi_battle_scoreboard") {
+      const args = request.postDataJSON();
+      requests.push(args);
+      if (typeof args.share_score === "boolean") shared = args.share_score;
+      const opponent = shared ? { value: 5, records: 5 } : null;
+      return route.fulfill({ json: { shared, mine: { value: 2, records: 2 }, opponent }, headers });
+    }
+    if (url.pathname === "/rest/v1/battles") {
+      return route.fulfill({ json: [{
+        id: battleId, challenger_id: accountIds.a, opponent_id: accountIds.b, type: "total",
+        created_at: "2026-12-10T00:00:00Z", ends_at: "2026-12-17T00:00:00Z",
+      }], headers });
+    }
+    if (url.pathname === "/rest/v1/sessions" && url.searchParams.get("user_id") === `eq.${accountIds.b}`) {
+      opponentReads++;
+    }
+    return route.fulfill({ json: [], headers });
+  });
+
+  await page.goto("/");
+  await login(page, "a");
+  await page.getByRole("button", { name: /Amigos/ }).click();
+  await page.getByRole("button", { name: "Progresso", exact: true }).click();
+  await page.getByText("Treinos concluídos", { exact: false }).click();
+  await expect(page.getByText("Aguardando o compartilhamento do outro participante.")).toBeVisible();
+  await expect(page.getByText("Registros amiga", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Compartilhar meu placar", exact: true }).click();
+  await expect(page.getByText("Registros amiga", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Parar de compartilhar meu placar" }).click();
+  await expect(page.getByRole("button", { name: "Compartilhar meu placar", exact: true })).toBeVisible();
+  expect(requests).toEqual([
+    { battle_id: battleId },
+    { battle_id: battleId, share_score: true },
+    { battle_id: battleId, share_score: false },
+  ]);
+  expect(opponentReads).toBe(0);
+});

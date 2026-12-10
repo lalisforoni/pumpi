@@ -7,3 +7,5 @@
 - Nunca atribua chaves globais do Pumpi 1.0 à conta ativa por conveniência. Preserve a cópia bruta, valide a estrutura e exija evidência de titularidade para transferir registros.
 - Use somente chaves públicas do cliente Supabase em variáveis Vite. RLS define as permissões do servidor. Use fixtures nos testes e mantenha dados de usuários e tokens fora de código, logs e relatórios.
 - Execute `npm test`, `npm run build` e `npm run test:e2e` antes de alterar os fluxos local e de autenticação. As dependências externas e os cenários de homologação estão em [Configuração externa](docs/configuracao-externa.md).
+
+- Batalhas usam a função `pumpi_battle_scoreboard` para consultar agregados do período. Preserve a autorização por participante e a revogação por batalha. Mantenha a leitura de sessões restrita ao titular.

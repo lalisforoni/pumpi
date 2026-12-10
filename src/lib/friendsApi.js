@@ -175,19 +175,11 @@ export async function createBattleRequest(uid, opponentId, type) {
   });
 }
 
-export async function loadUserSessions(uid) {
-  const { data, error } = await withTimeout(
-    supabase
-      .from("sessions")
-      .select("*")
-      .eq("user_id", uid)
-      .order("id", { ascending: false })
-  );
-
+export async function loadBattleScoreboard(battleId, shareScore) {
+  const args = { battle_id: battleId };
+  if (typeof shareScore === "boolean") args.share_score = shareScore;
+  const { data, error } = await supabase.rpc("pumpi_battle_scoreboard", args)
+    .abortSignal(AbortSignal.timeout(8000));
   if (error) throw error;
-
-  return (data || []).map((row) => ({
-    ...row.data,
-    id: row.id,
-  }));
+  return data;
 }

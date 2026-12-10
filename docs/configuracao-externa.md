@@ -31,3 +31,9 @@ O preflight autentica as contas e verifica acesso básico de leitura. As consult
 | Isolamento | Antes de qualquer amizade, B não vê o treino de A ao entrar no mesmo navegador nem ao consultá-lo com a sessão de B. B não pode gravar treinos em nome de A. |
 | Amigos e batalhas | A busca B, envia convite e B aceita. A inicia uma batalha, e ambas as contas veem a mesma disputa e pontuações coerentes com os treinos fictícios. |
 | Fichas na nuvem | Depois de homologar o SQL aditivo e ativar a flag, A cria, edita e exclui uma ficha em dois navegadores. B não consegue ler nem gravar a ficha de A. |
+
+## Placar de batalhas
+
+Aplique [a migração do placar](../supabase/battle-scores.sql) no ambiente de homologação antes de abrir o placar na prévia. Ela depende das tabelas existentes de batalhas e sessões. O histórico continua protegido pela RLS de sessões. A função retorna somente os agregados dos participantes autorizados, e compartilhar o placar é uma escolha revogável para cada batalha. Alterar participantes, modalidade ou período invalida o compartilhamento anterior.
+
+Valide com duas contas: uma compartilha, a outra passa a ver seu placar, e a revogação o oculta. A caixa de registros distingue uma pontuação zero de uma pontuação ainda indisponível. Antes da publicação da versão, coordene a implantação aditiva da função com a implantação web em uma janela aprovada.
