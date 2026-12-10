@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase, requestPasswordReset } from "../lib/supabase";
+import { supabase, requestPasswordReset, recoveryCodesEnabled } from "../lib/supabase";
 import { getLevel, getNextLevel, getLevelPct } from "../lib/gamification";
 import NotificationSettings from "./profile/NotificationSettings";
 
@@ -8,6 +8,7 @@ export default function ProfileView({
   sessions,
   theme,
   onLogout,
+  onRecover,
   accountLabel,
   onDisconnect,
   notifications,
@@ -98,6 +99,7 @@ export default function ProfileView({
 
   const changePassword = async () => {
     if (!user?.email) return;
+    if (recoveryCodesEnabled) return onRecover(user.email);
     const { error } = await requestPasswordReset(user.email);
 
     if (error) alert("Erro: " + error.message);

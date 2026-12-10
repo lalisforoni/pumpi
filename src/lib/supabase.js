@@ -28,3 +28,16 @@ export function requestPasswordReset(email) {
   redirect.searchParams.set("recovery", "1");
   return supabase.auth.resetPasswordForEmail(email, { redirectTo: redirect.href });
 }
+
+export const recoveryCodesEnabled = import.meta.env.VITE_PUMPI_RECOVERY_CODE === "true";
+
+export function createRecoveryClient() {
+  return url && key ? createClient(url, key, {
+    auth: {
+      storageKey: "pumpi-recovery",
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  }).auth : null;
+}

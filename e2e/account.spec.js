@@ -191,3 +191,45 @@ test("mostra apenas agregados da batalha e permite compartilhar e revogar o pró
   ]);
   expect(opponentReads).toBe(0);
 });
+
+test("recupera por código no próprio app sem autenticar a conta automaticamente", async ({ page, context }) => {
+  let verify;
+  let updated = false;
+  let recoveryRequests = 0;
+  await context.route(`${authHost}/**`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (url.pathname === "/auth/v1/recover") {
+      recoveryRequests++;
+      return route.fulfill({ json: {}, headers });
+    }
+    if (url.pathname === "/auth/v1/verify") {
+      verify = request.postDataJSON();
+      if (verify.token !== "123456") return route.fulfill({ status: 403, json: { message: "Código inválido" }, headers });
+      return route.fulfill({ json: session("a"), headers });
+    }
+    if (url.pathname === "/auth/v1/user" && request.method() === "PUT") {
+      updated = request.postDataJSON().password === "new-fixture-password";
+      return route.fulfill({ json: session("a").user, headers });
+    }
+    return route.fulfill({ status: 404, json: {}, headers });
+  });
+  await page.goto("/");
+  await page.getByPlaceholder("Email", { exact: true }).fill("a@example.test");
+  await page.getByRole("button", { name: "Esqueci minha senha" }).click();
+  await expect(page.getByRole("button", { name: "Reenviar código" })).toBeDisabled();
+  await expect(page.getByLabel("Nova senha")).toHaveCount(0);
+  await page.getByLabel("Código de recuperação").fill("000000");
+  await page.getByRole("button", { name: "Confirmar código" }).click();
+  await expect(page.getByRole("alert")).toContainText("Código inválido ou expirado");
+  await page.getByLabel("Código de recuperação").fill("123456");
+  await page.getByRole("button", { name: "Confirmar código" }).click();
+  await page.getByLabel("Nova senha").fill("new-fixture-password");
+  await page.getByRole("button", { name: "Salvar nova senha" }).click();
+  await expect(page.getByText("Senha alterada. Entre com sua nova senha.")).toBeVisible();
+  expect(verify).toMatchObject({ email: "a@example.test", type: "recovery" });
+  expect(recoveryRequests).toBe(1);
+  expect(updated).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem("pumpi_auth"))).toBeNull();
+});

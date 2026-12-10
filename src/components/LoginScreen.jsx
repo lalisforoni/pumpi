@@ -1,16 +1,70 @@
-import { useState } from "react";
-import { supabase, requestPasswordReset } from "../lib/supabase";
+import { useRef, useState } from "react";
+import { supabase, requestPasswordReset, createRecoveryClient, recoveryCodesEnabled } from "../lib/supabase";
 
-export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recovery, onRecoveryDone, signingOut }) {
+export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recovery, onRecoveryDone, signingOut, recoveryEmail }) {
   const T = theme;
 
   const [mode, setMode] = useState("login");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(recoveryEmail || "");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [code, setCode] = useState("");
+  const [codeStep, setCodeStep] = useState(recoveryEmail ? "request" : null);
+  const [resendAt, setResendAt] = useState(0);
+  const [canResend, setCanResend] = useState(true);
+  const recoveryAuth = useRef(null);
+
+  function startResendCooldown() {
+    const until = Date.now() + 60_000;
+    setResendAt(until);
+    setCanResend(false);
+    window.setTimeout(() => setCanResend(true), 60_000);
+  }
+
+  function recoveryError(error) {
+    if (error?.status === 429) return "Limite de envios atingido. Aguarde antes de pedir outro código.";
+    return "Não foi possível enviar o e-mail. Tente novamente em instantes.";
+  }
+
+  const verifyCode = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const auth = createRecoveryClient();
+      if (!auth) throw new Error();
+      const result = await auth.verifyOtp({ email: email.trim().toLowerCase(), token: code, type: "recovery" });
+      if (result.error || !result.data.session) throw new Error();
+      recoveryAuth.current = auth;
+      setCode("");
+      setPassword("");
+      setCodeStep("password");
+    } catch {
+      setError("Código inválido ou expirado. Confira o e-mail ou peça outro código.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const saveRecoveredPassword = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    const { error } = await recoveryAuth.current.updateUser({ password })
+      .catch(() => ({ error: true }));
+    if (error) {
+      setError("Não foi possível salvar a senha. Use uma senha com pelo menos 6 caracteres e tente novamente.");
+    } else {
+      recoveryAuth.current = null;
+      setPassword("");
+      setCodeStep(null);
+      setSuccess("Senha alterada. Entre com sua nova senha.");
+    }
+    setLoading(false);
+  };
 
   const handleSubmit = async () => {
     setLoading(true);
@@ -64,6 +118,7 @@ export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recov
       return;
     }
 
+    if (loading || (recoveryCodesEnabled && Date.now() < resendAt)) return;
     setLoading(true);
     setError("");
     setSuccess("");
@@ -72,9 +127,16 @@ export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recov
       if (!supabase) throw new Error("Conexão com a conta indisponível.");
       const { error } = await requestPasswordReset(email.trim().toLowerCase());
       if (error) throw error;
+      if (recoveryCodesEnabled) {
+        setCode("");
+        setPassword("");
+        setCodeStep("code");
+        startResendCooldown();
+      }
       setSuccess("Email de recuperação enviado.");
     } catch (error) {
-      setError(error.message);
+      if (recoveryCodesEnabled && error?.status === 429) startResendCooldown();
+      setError(recoveryCodesEnabled ? recoveryError(error) : error.message);
     } finally {
       setLoading(false);
     }
@@ -107,6 +169,53 @@ export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recov
     outline: "none",
     marginBottom: "10px",
   };
+
+  if (codeStep) {
+    return (
+      <main style={{ background: T.bg, color: T.text, minHeight: "100vh", padding: 24 }}>
+        <div style={{ maxWidth: 370, margin: "40px auto", fontFamily: "'DM Sans',sans-serif" }}>
+          <h1>Recuperar senha</h1>
+          {codeStep === "request" ? (
+            <button type="button" disabled={loading || !canResend} onClick={handleForgotPassword}>
+              Enviar código para meu e-mail
+            </button>
+          ) : codeStep === "code" ? (
+            <>
+              <p>Abra o e-mail de recuperação e digite o código de 6 dígitos aqui.</p>
+              <form onSubmit={verifyCode}>
+                <label htmlFor="recovery-code">Código de recuperação</label>
+                <input id="recovery-code" style={inputStyle} inputMode="numeric" autoComplete="one-time-code"
+                  required pattern="[0-9]{6}" value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+                <button disabled={loading || code.length !== 6}>Confirmar código</button>
+              </form>
+              <button type="button" disabled={loading || !canResend} onClick={handleForgotPassword}>
+                Reenviar código
+              </button>
+              {!canResend && <p>Aguarde um minuto antes de tentar reenviar.</p>}
+            </>
+          ) : (
+            <form onSubmit={saveRecoveredPassword}>
+              <label htmlFor="recovered-password">Nova senha</label>
+              <input id="recovered-password" style={inputStyle} autoComplete="new-password"
+                type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} />
+              <button disabled={loading}>Salvar nova senha</button>
+            </form>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button type="button" disabled={loading} onClick={() => {
+            recoveryAuth.current = null;
+            if (recoveryEmail && onCancel) onCancel();
+            setCodeStep(null);
+            setCode("");
+            setPassword("");
+            setSuccess("");
+            setError("");
+          }}>Voltar para entrar</button>
+        </div>
+      </main>
+    );
+  }
 
   if (recovery) {
     return (

@@ -13,7 +13,7 @@ import ManualSessionModal from "./components/ManualSessionModal";
 import CelebrationModal from "./components/CelebrationModal";
 import WorkoutPlansView from "./components/WorkoutPlansView";
 
-export default function Pumpi({ store, user, onAccount, accountLabel, onLogout }) {
+export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, onRecover }) {
   const [data, setData] = useState({ sessions: [] });
   const [storageError, setStorageError] = useState(false);
   const [profile, setProfile] = useState(null);
@@ -924,6 +924,7 @@ export default function Pumpi({ store, user, onAccount, accountLabel, onLogout }
               sessions={data.sessions}
               theme={T}
               onLogout={onAccount}
+              onRecover={onRecover}
               accountLabel={accountLabel}
               onDisconnect={onLogout}
               notifications={data.preferences.notifications}

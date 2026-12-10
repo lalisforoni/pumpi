@@ -9,3 +9,5 @@
 - Execute `npm test`, `npm run build` e `npm run test:e2e` antes de alterar os fluxos local e de autenticação. As dependências externas e os cenários de homologação estão em [Configuração externa](docs/configuracao-externa.md).
 
 - Batalhas usam a função `pumpi_battle_scoreboard` para consultar agregados do período. Preserve a autorização por participante e a revogação por batalha. Mantenha a leitura de sessões restrita ao titular.
+
+- Ative `VITE_PUMPI_RECOVERY_CODE` somente quando o template Reset Password enviar o código no Supabase correspondente. A verificação usa uma sessão temporária separada da sessão do aplicativo.

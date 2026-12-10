@@ -26,6 +26,7 @@ export default function Workspace() {
   const [selection, setSelection] = useState(undefined);
   const [user, setUser] = useState(null);
   const [showLogin, setShowLogin] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState(null);
   const [recovery, setRecovery] = useState(recoveryLink ? recoveryReady ? "ready" : "waiting" : null);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState(false);
@@ -146,14 +147,18 @@ export default function Workspace() {
   if (error) return <p role="alert">Armazenamento indisponível. Recarregue para tentar novamente.</p>;
   if (selection === undefined) return <p role="status">Carregando...</p>;
 
-  if (recovery || !scope || showLogin) {
+  if (recovery || recoveryEmail || !scope || showLogin) {
     return (
       <LoginScreen
         theme={getTimeTheme()}
         onLogin={handleLogin}
         signingOut={signingOut}
         onOffline={useDevice}
-        onCancel={scope ? () => setShowLogin(false) : undefined}
+        onCancel={scope ? () => {
+          setShowLogin(false);
+          setRecoveryEmail(null);
+        } : undefined}
+        recoveryEmail={recoveryEmail}
         recovery={recovery}
         onRecoveryDone={async () => {
           await select(null);
@@ -170,6 +175,7 @@ export default function Workspace() {
       store={store}
       user={user?.id === scope ? user : null}
       onAccount={scope === DEVICE_SCOPE || user?.id !== scope ? () => setShowLogin(true) : logout}
+      onRecover={setRecoveryEmail}
       accountLabel={scope === DEVICE_SCOPE ? "Entrar em uma conta" : user?.id !== scope ? "Reconectar conta" : "Sair"}
       onLogout={scope !== DEVICE_SCOPE && user?.id !== scope ? logout : undefined}
     />

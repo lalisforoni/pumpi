@@ -5,7 +5,7 @@ Executada com Node 24.22.3, Chromium 156 e Vite 5.4.21.
 | Comando | Resultado |
 | --- | --- |
 | `npm test` | 7 testes passaram. Cobertura de isolamento, escrita atômica, reabertura, falha e confirmação da fila, exclusão, paginação e backup legado. |
-| `PUMPI_CHROMIUM=/usr/bin/chromium npm run test:e2e` | 6 cenários passaram. Cobertura de ficha e treino com carga e histórico offline, troca de conta com logout offline, recuperação PKCE simulada, retenção em HTTP 503, confirmação da fila e ensaio de reversão do legado e compartilhamento do placar. |
+| `PUMPI_CHROMIUM=/usr/bin/chromium npm run test:e2e` | 7 cenários passaram. Cobertura de ficha e treino com carga e histórico offline, troca de conta com logout offline, recuperação PKCE simulada, retenção em HTTP 503, confirmação da fila e ensaio de reversão do legado e compartilhamento do placar e recuperação por código. |
 | `npm run build` | Build de produção gerado com worker versionado e páginas estáticas. |
 | `git diff --check` | Sem erros de whitespace. |
 | PostgreSQL 17 descartável | A migração de fichas passou no teste de criação, edição, isolamento por conta e exclusão com reenvio de versão antiga. |

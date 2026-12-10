@@ -37,3 +37,9 @@ O preflight autentica as contas e verifica acesso básico de leitura. As consult
 Aplique [a migração do placar](../supabase/battle-scores.sql) no ambiente de homologação antes de abrir o placar na prévia. Ela depende das tabelas existentes de batalhas e sessões. O histórico continua protegido pela RLS de sessões. A função retorna somente os agregados dos participantes autorizados, e compartilhar o placar é uma escolha revogável para cada batalha. Alterar participantes, modalidade ou período invalida o compartilhamento anterior.
 
 Valide com duas contas: uma compartilha, a outra passa a ver seu placar, e a revogação o oculta. A caixa de registros distingue uma pontuação zero de uma pontuação ainda indisponível. Antes da publicação da versão, coordene a implantação aditiva da função com a implantação web em uma janela aprovada.
+
+## Recuperação com código no app
+
+Substitua o template **Reset Password** do Supabase de homologação pelo [modelo de código](../supabase/templates/recovery.html) e mantenha o código de e-mail com seis dígitos. Em seguida gere o build com `VITE_PUMPI_RECOVERY_CODE=true`. Ative o template e a configuração do aplicativo em conjunto antes de disponibilizar esse fluxo aos usuários. A tela ainda aceita retornos de links antigos emitidos antes da troca.
+
+Teste com um endereço autorizado, abra o e-mail em outro aparelho e digite somente o código no Pumpi. Confirme que o código inválido não abre a redefinição e que a nova senha permite entrar. Pedidos de reenvio continuam sujeitos à cota de e-mail do Supabase. Para testes frequentes e entrega a usuários reais, configure SMTP conforme a política do projeto.
