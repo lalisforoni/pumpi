@@ -21,3 +21,11 @@
 - Publique o build anterior na mesma origem e aposente o Service Worker v2 no navegador, mantendo o armazenamento do site. As chaves originais estão disponíveis para a versão anterior. A v1 não lê dados novos do IndexedDB.
 - Desabilite `VITE_PUMPI_PLANS_SYNC` no build de rollback. Preserve a tabela de fichas e seus tombstones se ela tiver sido ativada. Valide a retomada em um perfil de teste, com cópias fora dos ambientes de produção.
 - Para evitar divergência, pause novas gravações durante a reversão e reconcilie no ambiente de homologação as gravações novas e pendentes antes de reabrir a v1 para usuários ativos.
+
+## Ensaio com dados fictícios
+
+O cenário `e2e/migracao.spec.js` executa o build v2 no Chromium. Na mesma origem, ele injeta as sete chaves legadas, incluindo um JSON corrompido, uma ficha de titularidade incerta e uma chave fictícia de autenticação. Confere o backup integral das chaves legadas, a classificação da entrada inválida, a exclusão da credencial do backup e a ausência de importação para o espaço local.
+
+O cenário cria uma ficha v2, aposenta o Service Worker e abre uma página que simula a leitura do armazenamento pela v1. As chaves originais e os registros v2 permanecem íntegros. Por fim, o cenário restaura uma cópia JSON dos registros IndexedDB em um perfil novo e verifica que o app volta a exibir a ficha v2 e mantém a ficha antiga em quarentena.
+
+O ensaio passou junto aos quatro cenários existentes. Ele valida o mecanismo de preservação e recuperação do armazenamento com dados fictícios. A página de reversão simula o acesso da v1 às chaves originais. A homologação de rollback com um deploy real e uma cópia autorizada dos dados ainda está pendente.

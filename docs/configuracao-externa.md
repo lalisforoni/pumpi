@@ -6,3 +6,28 @@
 - Para homologar fichas na nuvem, revise [o SQL aditivo](../supabase/workout-plans.sql), aplique-o somente em homologação, teste RLS e chamadas RPC com duas contas e então faça um build com `VITE_PUMPI_PLANS_SYNC=true`. O valor padrão mantém as fichas locais funcionais e a fila preservada. Nenhum SQL do PR foi aplicado.
 - Sirva o build em HTTPS na raiz da origem configurada, com atualização do `sw.js` e dos HTMLs em cada publicação. A origem antiga é necessária para acessar o armazenamento legado. Teste em Safari/PWA iOS, Chrome/Android e web privada ou com quota reduzida.
 - Para SQLite nativo, disponibilize o projeto mobile existente, o identificador do app, o projeto Xcode ou Capacitor, o provisionamento e um ambiente macOS/iOS. Verifique a associação entre URL de autenticação, WebView, sistema de arquivos e notificações do sistema.
+
+## Ensaio com duas contas
+
+Execute somente em um projeto Supabase separado de produção. Carregue as variáveis do aplicativo e as variáveis abaixo pelo gerenciador de segredos ou por um arquivo local ignorado pelo Git. As duas contas devem ser fictícias e já estar confirmadas.
+
+| Variáveis | Origem |
+| --- | --- |
+| `PUMPI_STAGING_PROJECT_REF` | Referência do projeto isolado, conferida com a URL. |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | URL e chave pública do mesmo projeto. |
+| `PUMPI_STAGING_A_EMAIL`, `PUMPI_STAGING_A_PASSWORD` | Conta de teste A. |
+| `PUMPI_STAGING_B_EMAIL`, `PUMPI_STAGING_B_PASSWORD` | Conta de teste B. |
+
+```sh
+node --env-file=.env.staging.local scripts/check-staging.mjs
+```
+
+O preflight autentica as contas e verifica acesso básico de leitura. As consultas HEAD verificam o contrato de colunas sem imprimir linhas. O resultado não comprova isolamento RLS, permissões de escrita ou entrega de e-mail. Use a matriz abaixo para comprovar esses comportamentos.
+
+| Fluxo | Critério para aprovação |
+| --- | --- |
+| Login e recuperação | A e B conseguem entrar separadamente. O link de recuperação chega ao e-mail de teste, abre no navegador que fez o pedido e aceita uma nova senha. |
+| Treino e sincronização | A finaliza um treino fictício offline. Ele persiste ao reabrir e é enviado ao reconectar. Em outro navegador, A vê uma única sessão com a mesma carga. |
+| Isolamento | Antes de qualquer amizade, B não vê o treino de A ao entrar no mesmo navegador nem ao consultá-lo com a sessão de B. B não pode gravar treinos em nome de A. |
+| Amigos e batalhas | A busca B, envia convite e B aceita. A inicia uma batalha, e ambas as contas veem a mesma disputa e pontuações coerentes com os treinos fictícios. |
+| Fichas na nuvem | Depois de homologar o SQL aditivo e ativar a flag, A cria, edita e exclui uma ficha em dois navegadores. B não consegue ler nem gravar a ficha de A. |
