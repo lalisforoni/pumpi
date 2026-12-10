@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase, requestPasswordReset } from "../lib/supabase";
 
-export default function LoginScreen({ theme, onLogin }) {
+export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recovery, onRecoveryDone, signingOut }) {
   const T = theme;
 
   const [mode, setMode] = useState("login");
@@ -18,6 +18,7 @@ export default function LoginScreen({ theme, onLogin }) {
     setSuccess("");
 
     try {
+      if (!supabase) throw new Error("Conexão com a conta indisponível.");
       if (mode === "login") {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim().toLowerCase(),
@@ -30,11 +31,12 @@ export default function LoginScreen({ theme, onLogin }) {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
+          options: { data: { username: username.trim().toLowerCase() } },
         });
 
         if (error) throw error;
 
-        if (data.user) {
+        if (data.session && data.user) {
           await supabase.from("profiles").upsert(
             {
               id: data.user.id,
@@ -44,11 +46,9 @@ export default function LoginScreen({ theme, onLogin }) {
             { onConflict: "id" }
           );
 
-          if (data.session) {
-            onLogin(data.user);
-          } else {
-            setSuccess("Conta criada. Confirme seu email para entrar.");
-          }
+          onLogin(data.user);
+        } else {
+          setSuccess("Conta criada. Confirme seu email para entrar.");
         }
       }
     } catch (e) {
@@ -68,20 +68,31 @@ export default function LoginScreen({ theme, onLogin }) {
     setError("");
     setSuccess("");
 
-    const { error } = await supabase.auth.resetPasswordForEmail(
-      email.trim().toLowerCase(),
-      {
-        redirectTo: "https://pumpi-two.vercel.app/confirmed.html",
-      }
-    );
-
-    if (error) {
-      setError(error.message);
-    } else {
+    try {
+      if (!supabase) throw new Error("Conexão com a conta indisponível.");
+      const { error } = await requestPasswordReset(email.trim().toLowerCase());
+      if (error) throw error;
       setSuccess("Email de recuperação enviado.");
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setLoading(false);
     }
+  };
 
-    setLoading(false);
+  const updatePassword = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      await onRecoveryDone();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inputStyle = {
@@ -96,6 +107,23 @@ export default function LoginScreen({ theme, onLogin }) {
     outline: "none",
     marginBottom: "10px",
   };
+
+  if (recovery) {
+    return (
+      <main style={{ background: T.bg, color: T.text, minHeight: "100vh", padding: 24 }}>
+        <h1>Recuperar senha</h1>
+        {recovery === "ready" ? (
+          <form onSubmit={updatePassword}>
+            <input style={inputStyle} aria-label="Nova senha" autoComplete="new-password"
+              type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} />
+            <button disabled={loading || signingOut}>Salvar nova senha</button>
+          </form>
+        ) : <p>Abra o link no navegador em que solicitou a recuperação. Se o link expirar, solicite outro.</p>}
+        {error && <p role="alert">{error}</p>}
+        <a href={import.meta.env.BASE_URL}>Voltar ao Pumpi</a>
+      </main>
+    );
+  }
 
   return (
     <div
@@ -268,7 +296,8 @@ export default function LoginScreen({ theme, onLogin }) {
 
         <button
           onClick={handleSubmit}
-          disabled={loading}
+          aria-label={mode === "login" ? "Entrar na conta" : "Criar conta"}
+          disabled={loading || signingOut}
           style={{
             background: T.accent,
             border: "none",
@@ -295,7 +324,7 @@ export default function LoginScreen({ theme, onLogin }) {
         {mode === "login" && (
           <button
             onClick={handleForgotPassword}
-            disabled={loading}
+            disabled={loading || signingOut}
             style={{
               background: "none",
               border: "none",
@@ -311,6 +340,10 @@ export default function LoginScreen({ theme, onLogin }) {
             Esqueci minha senha
           </button>
         )}
+        <button onClick={onOffline} disabled={loading} style={{ ...inputStyle, marginTop: 14 }}>
+          Usar sem conta
+        </button>
+        {onCancel && <button onClick={onCancel} style={inputStyle}>Voltar aos treinos</button>}
       </div>
     </div>
   );

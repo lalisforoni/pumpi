@@ -103,13 +103,13 @@ export default function SessionView({
   };
 
   const handleSaveEdit = async () => {
-    await onSave({
+    const saved = await onSave({
       ...session,
       status: "done",
       updatedAt: Date.now(),
     });
 
-    setEditMode(false);
+    if (saved) setEditMode(false);
   };
 
   const groups = [

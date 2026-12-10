@@ -9,14 +9,13 @@ import {
   sendFriendRequest,
 } from "../lib/friendsApi";
 
-import { getFriendsCache, saveFriendsCache } from "../lib/storage";
 
 import FriendsList from "./friends/FriendsList";
 import AddFriend from "./friends/AddFriend";
 import BattlesView from "./friends/BattlesView";
 import BattleModal from "./friends/BattleModal";
 
-export default function FriendsView({ theme, user, sessions }) {
+export default function FriendsView({ theme, user, sessions, store }) {
   const T = theme;
 
   const [tab, setTab] = useState("friends");
@@ -33,18 +32,6 @@ export default function FriendsView({ theme, user, sessions }) {
   const [selectedBattle, setSelectedBattle] = useState(null);
   const [battleDetail, setBattleDetail] = useState(null);
   const [loadingBattle, setLoadingBattle] = useState(false);
-
-  useEffect(() => {
-    const cached = getFriendsCache();
-
-    if (cached && (!cached.userId || cached.userId === user?.id)) {
-      setFriends(cached.friends || []);
-      setPending(cached.pending || []);
-      setSent(cached.sent || []);
-      setBattles(cached.battles || []);
-      setSuggestions(cached.suggestions || []);
-    }
-  }, [user?.id]);
 
   useEffect(() => {
     let alive = true;
@@ -93,11 +80,11 @@ export default function FriendsView({ theme, user, sessions }) {
       setBattles(result.battles || []);
       setSuggestions(result.suggestions || []);
 
-      saveFriendsCache(cachedResult);
+      await store.saveFriends(cachedResult).catch(() => {});
     } catch (error) {
       console.error("refreshFriends falhou:", error.message);
 
-      const cached = getFriendsCache();
+      const cached = await store.read().then((snapshot) => snapshot.friends).catch(() => null);
 
       if (cached && (!cached.userId || cached.userId === user?.id)) {
         setFriends(cached.friends || []);

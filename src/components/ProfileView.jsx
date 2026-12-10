@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase, requestPasswordReset } from "../lib/supabase";
 import { getLevel, getNextLevel, getLevelPct } from "../lib/gamification";
 import NotificationSettings from "./profile/NotificationSettings";
 
@@ -8,6 +8,10 @@ export default function ProfileView({
   sessions,
   theme,
   onLogout,
+  accountLabel,
+  onDisconnect,
+  notifications,
+  onNotifications,
   user,
   syncStatus,
 }) {
@@ -93,23 +97,15 @@ export default function ProfileView({
   };
 
   const changePassword = async () => {
-    if (!profile?.email) {
-      alert("Email não encontrado.");
-      return;
-    }
-
-    const { error } = await supabase.auth.resetPasswordForEmail(
-      profile.email,
-      {
-        redirectTo: "https://pumpi-two.vercel.app/confirmed.html",
-      }
-    );
+    if (!user?.email) return;
+    const { error } = await requestPasswordReset(user.email);
 
     if (error) alert("Erro: " + error.message);
     else alert("Email para mudar senha enviado 🍑");
   };
 
   const sendFeedback = async () => {
+    if (!user) return;
     if (!feedbackText.trim()) {
       alert("Escreva sua mensagem primeiro.");
       return;
@@ -369,7 +365,7 @@ export default function ProfileView({
               color:
                 syncStatus === "saved"
                   ? T.green
-                  : syncStatus === "error"
+                  : syncStatus === "pending"
                   ? T.danger
                   : T.accent,
               fontWeight: 800,
@@ -380,12 +376,12 @@ export default function ProfileView({
           >
             {syncStatus === "saving" && "Salvando..."}
             {syncStatus === "saved" && "Tudo sincronizado"}
-            {syncStatus === "error" && "Erro ao sincronizar"}
+            {syncStatus === "pending" && "Pendente de sincronização"}
           </p>
         </Card>
       )}
 
-      <NotificationSettings theme={T} />
+      <NotificationSettings theme={T} settings={notifications} onChange={onNotifications} />
 
       <Card>
         <SectionLabel>Suporte e sugestões</SectionLabel>
@@ -430,7 +426,7 @@ export default function ProfileView({
 
         <button
           onClick={sendFeedback}
-          disabled={sendingFeedback}
+          disabled={!user || sendingFeedback}
           style={{
             width: "100%",
             padding: "13px",
@@ -467,6 +463,7 @@ export default function ProfileView({
 
       <button
         onClick={changePassword}
+        disabled={!user}
         style={{
           width: "100%",
           padding: "14px",
@@ -497,8 +494,9 @@ export default function ProfileView({
           fontWeight: 800,
         }}
       >
-        Sair
+        {accountLabel}
       </button>
+      {onDisconnect && <button onClick={onDisconnect}>Sair</button>}
     </div>
   );
 }
