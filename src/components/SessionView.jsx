@@ -250,7 +250,7 @@ export default function SessionView({
                     background: T.green,
                     border: "none",
                     borderRadius: "12px",
-                    color: "#fff",
+                    color: T.greenText,
                     fontWeight: 800,
                     fontSize: "12px",
                     padding: "9px 13px",

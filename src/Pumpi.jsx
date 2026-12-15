@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "./lib/supabase";
-import { getTimeTheme } from "./lib/themes";
 import { sortSessions } from "./lib/sessionHistory";
 import { syncWorkouts } from "./lib/sync";
 import { calcDuration, formatLongDateBR } from "./lib/utils";
@@ -13,14 +12,13 @@ import ManualSessionModal from "./components/ManualSessionModal";
 import CelebrationModal from "./components/CelebrationModal";
 import WorkoutPlansView from "./components/WorkoutPlansView";
 
-export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, onRecover }) {
+export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, onRecover, theme: T }) {
   const [data, setData] = useState({ sessions: [] });
   const [storageError, setStorageError] = useState(false);
   const [profile, setProfile] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
   const [tab, setTab] = useState("home");
   const [loaded, setLoaded] = useState(false);
-  const [theme, setTheme] = useState(getTimeTheme());
   const [celebration, setCelebration] = useState(false);
   const [showManual, setShowManual] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -36,13 +34,6 @@ export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, 
   const connectedUser = useRef(null);
   connectedUser.current = user?.id;
   const touchStartY = useRef(0);
-  const T = theme;
-
-  useEffect(() => {
-    const id = setInterval(() => setTheme(getTimeTheme()), 60000);
-    return () => clearInterval(id);
-  }, []);
-
   useEffect(() => {
     alive.current = true;
     store.read().then((snapshot) => {
@@ -846,7 +837,7 @@ export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, 
                     background: T.green,
                     border: "none",
                     borderRadius: "16px",
-                    color: "#fff",
+                    color: T.greenText,
                     fontWeight: 800,
                     fontSize: "13px",
                     padding: "15px",
@@ -984,7 +975,7 @@ export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, 
                       top: "-4px",
                       right: "-8px",
                       background: T.danger,
-                      color: "#fff",
+                      color: T.dangerText,
                       fontSize: "9px",
                       fontWeight: 800,
                       padding: "1px 5px",
@@ -1085,7 +1076,7 @@ export default function Pumpi({ store, user, onAccount, accountLabel, onLogout, 
                 background: T.danger,
                 border: "none",
                 borderRadius: "14px",
-                color: "#fff",
+                color: T.dangerText,
                 fontWeight: 800,
                 fontSize: "13px",
                 padding: "14px",

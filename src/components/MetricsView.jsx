@@ -521,7 +521,7 @@ export default function MetricsView({ sessions, theme, workoutDays = DEFAULT_WOR
           >
             <span
               style={{
-                color: "#fff",
+                color: T.greenText,
                 fontSize: "10px",
                 fontWeight: 700,
                 fontFamily: "'DM Sans',sans-serif",
@@ -542,7 +542,7 @@ export default function MetricsView({ sessions, theme, workoutDays = DEFAULT_WOR
           >
             <span
               style={{
-                color: "#fff",
+                color: T.blueText,
                 fontSize: "10px",
                 fontWeight: 700,
                 fontFamily: "'DM Sans',sans-serif",

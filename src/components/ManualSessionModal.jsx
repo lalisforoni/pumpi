@@ -130,7 +130,7 @@ export default function ManualSessionModal({ theme, onSave, onClose, allSessions
                   {repOptions.map(r => <option key={r} value={r}>{r}</option>)}
                 </select>
                 <input type="number" placeholder="RP" value={ex.rp} onChange={e => updEx(g.key, ex.id, { rp: e.target.value })} style={{ ...inp, padding: "5px", textAlign: "center", fontSize: "12px", color: T.green }} />
-                <button onClick={() => delEx(g.key, ex.id)} style={{ background: "rgba(255,80,80,0.1)", border: "none", borderRadius: "6px", color: "#ff6b6b", fontSize: "14px", cursor: "pointer", padding: "4px 0", width: "28px" }}>×</button>
+                <button onClick={() => delEx(g.key, ex.id)} style={{ background: `${T.danger}1A`, border: "none", borderRadius: "6px", color: T.danger, fontSize: "14px", cursor: "pointer", padding: "4px 0", width: "28px" }}>×</button>
               </div>
             ))}
           </div>

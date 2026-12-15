@@ -23,6 +23,7 @@ if (recoveryLink) {
 }
 
 export default function Workspace() {
+  const [theme, setTheme] = useState(getTimeTheme);
   const [selection, setSelection] = useState(undefined);
   const [user, setUser] = useState(null);
   const [showLogin, setShowLogin] = useState(false);
@@ -32,6 +33,16 @@ export default function Workspace() {
   const [error, setError] = useState(false);
   const scope = selection?.scope;
   const store = useMemo(() => scope ? createWorkoutStore(database, scope) : null, [scope]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setTheme(getTimeTheme()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.backgroundColor = theme.bg;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.bg);
+  }, [theme]);
 
   async function select(nextScope) {
     const next = await database.update(ACCOUNT_SELECTION, () => ({ scope: nextScope }));
@@ -150,7 +161,7 @@ export default function Workspace() {
   if (recovery || recoveryEmail || !scope || showLogin) {
     return (
       <LoginScreen
-        theme={getTimeTheme()}
+        theme={theme}
         onLogin={handleLogin}
         signingOut={signingOut}
         onOffline={useDevice}
@@ -172,6 +183,7 @@ export default function Workspace() {
   return (
     <Pumpi
       key={scope}
+      theme={theme}
       store={store}
       user={user?.id === scope ? user : null}
       onAccount={scope === DEVICE_SCOPE || user?.id !== scope ? () => setShowLogin(true) : logout}

@@ -490,7 +490,7 @@ export default function ProfileView({
           borderRadius: "14px",
           border: "none",
           background: T.danger,
-          color: "#fff",
+          color: T.dangerText,
           cursor: "pointer",
           fontFamily: "'DM Sans',sans-serif",
           fontWeight: 800,
