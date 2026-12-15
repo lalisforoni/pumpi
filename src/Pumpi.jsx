@@ -547,9 +547,7 @@ export default function Pumpi({
         {tab === "home" && (
           <Home
             sessions={data.sessions}
-            plans={data.plans}
             free={newSession}
-            start={startSessionFromPlan}
             open={(id) => {
               setActiveSession(id);
               setTab("session");

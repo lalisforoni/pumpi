@@ -28,13 +28,7 @@ export function Header({ tab, manual, sync }) {
   return (
     <header className="essential-header">
       <strong className="wordmark">
-        <svg width="23" height="24" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            fill="var(--accent)"
-            d="M2 22V10A9 9 0 0 1 11 1h3a9 9 0 1 1 0 18H9v-6h5a3 3 0 0 0 0-6h-3a3 3 0 0 0-3 3v12z"
-          />
-          <path fill="#e79c69" d="M2 22l6-6v6zM9 13h6l-6 6z" />
-        </svg>
+        <span aria-hidden="true">🍑</span>
         pumpi
       </strong>
       <div className="spread">
@@ -93,8 +87,7 @@ export function countLabel(item) {
   return n === 1 ? "1 exercício" : n + " exercícios";
 }
 
-export function Home({ sessions, plans = [], start, free, open }) {
-  const [choice, choose] = useState();
+export function Home({ sessions, free, open }) {
   const [filter, setFilter] = useState(null);
   const today = new Date();
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -102,8 +95,6 @@ export function Home({ sessions, plans = [], start, free, open }) {
     date.setDate(today.getDate() - ((today.getDay() + 6) % 7) + i);
     return date;
   });
-  const plan =
-    choice === null ? null : plans.find((p) => p.id === choice) || plans[0];
   const history = sortSessions(sessions).filter(
     (s) => !filter || new Date(s.date).toDateString() === filter,
   );
@@ -131,46 +122,10 @@ export function Home({ sessions, plans = [], start, free, open }) {
           );
         })}
       </div>
-      <section className="sheet launch">
-        <div className="line">
-          <ExerciseIcon item={plan || {}} />
-          <div className="copy">
-            <b>{plan?.name || "Treino livre"}</b>
-            <small>
-              {plan ? countLabel(plan) : "Adicione exercícios durante o treino"}
-            </small>
-          </div>
-          {plans.length > 0 && (
-            <>
-              <ChevronRight />
-              <select
-                aria-label="Escolher treino"
-                value={plan?.id ?? ""}
-                onChange={(e) =>
-                  choose(
-                    plans.find((p) => String(p.id) === e.target.value)?.id ??
-                      null,
-                  )
-                }
-              >
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <option value="">Treino livre</option>
-              </select>
-            </>
-          )}
-        </div>
-        <button
-          className="primary"
-          onClick={() => (plan ? start(plan) : free())}
-        >
-          <Play size={18} />
-          Iniciar treino
-        </button>
-      </section>
+      <button className="primary launch" onClick={free}>
+        <Play size={18} />
+        Iniciar treino
+      </button>
       <div className="spread">
         <h2>Histórico</h2>
         {filter && <button onClick={() => setFilter(null)}>Ver todos</button>}

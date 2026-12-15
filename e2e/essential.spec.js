@@ -98,10 +98,57 @@ test("Essencial em tela pequena, temas por conta e seleção de ficha offline", 
   await nav("Perfil");
   await expect(page.getByLabel("Aparência")).toHaveValue("noite");
   await nav("Treinos");
-  await page.getByLabel("Escolher treino").selectOption("2");
+  await expect(page.getByLabel("Escolher treino")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Iniciar treino", exact: true })
     .click();
+  await expect(page.getByText("Treino em andamento", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("kg")).toHaveCount(0);
+  await page.getByRole("button", { name: "← Voltar", exact: true }).click();
+  await nav("Fichas");
+  await page.getByText("Full Body B", { exact: true }).click();
+  await page.getByRole("button", { name: "Iniciar treino com esta ficha" }).click();
+  await expect(page.getByText("0/6 exercícios concluídos", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Iniciar descanso")).toBeVisible();
   await expect(page.getByPlaceholder("kg").first()).toHaveValue("20");
   expect(errors).toEqual([]);
+});
+
+test("descanso offline pausa, retoma, para no zero e permite repetir", async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.clock.install();
+  await page.goto("/");
+  await page.getByText("Usar sem conta").click();
+  await expect(page.locator(".wordmark")).toContainText("🍑");
+  await context.setOffline(true);
+  await page.getByText("Iniciar treino", { exact: true }).click();
+  const minutes = page.getByLabel("Minutos", { exact: true });
+  const seconds = page.getByLabel("Segundos", { exact: true });
+  const play = page.getByLabel("Iniciar descanso");
+  const timer = page.getByRole("timer");
+  const elapsed = await page.getByTestId("session-time").boundingBox();
+  const rest = await page.getByRole("region", { name: "Cronômetro de descanso" }).boundingBox();
+  expect(rest.y).toBeGreaterThanOrEqual(elapsed.y + elapsed.height);
+  await minutes.selectOption("0");
+  await expect(play).toBeDisabled();
+  await minutes.selectOption("1");
+  await seconds.selectOption("5");
+  if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + "/Pausa.png" });
+  await play.click();
+  await page.clock.fastForward(60000);
+  await expect(timer).toHaveText("00:05");
+  await page.getByLabel("Pausar descanso").click();
+  await page.clock.fastForward(10000);
+  await expect(timer).toHaveText("00:05");
+  await page.getByLabel("Continuar descanso").click();
+  await page.clock.fastForward(6000);
+  await expect(timer).toHaveText("00:00");
+  await expect(page.getByText("Fim da pausa")).toBeVisible();
+  await page.clock.fastForward(60000);
+  await expect(timer).toHaveText("00:00");
+  await play.click();
+  await expect(timer).toHaveText("01:05");
+  await page.getByLabel("Redefinir descanso").click();
+  await expect(seconds).toHaveValue("5");
+  await expect(minutes).toHaveValue("1");
 });
