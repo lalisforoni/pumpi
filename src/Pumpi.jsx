@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "./lib/supabase";
 import { syncWorkouts } from "./lib/sync";
 
+import RestTimer from "./components/RestTimer";
 import SessionView from "./components/SessionView";
 import FriendsView from "./components/FriendsView";
 import MetricsView from "./components/MetricsView";
@@ -500,6 +501,9 @@ export default function Pumpi({
               </div>
             )}
           </div>
+          {currentSession?.status === "active" && (
+            <RestTimer key={currentSession.id} />
+          )}
         </div>
       )}
 
@@ -547,9 +551,7 @@ export default function Pumpi({
         {tab === "home" && (
           <Home
             sessions={data.sessions}
-            plans={data.plans}
             free={newSession}
-            start={startSessionFromPlan}
             open={(id) => {
               setActiveSession(id);
               setTab("session");

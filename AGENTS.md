@@ -21,6 +21,8 @@
 ## Pumpi Essencial
 
 - Mantenha as cinco abas e os ícones vetoriais locais. A opção de aparência é uma preferência local por espaço. Sem escolha explícita, preserve o ciclo dia/noite.
-- A tela inicial sugere a primeira ficha disponível. A lista permite alternar para treino livre. O calendário filtra o histórico, sem agendar treinos nem alterar a data da sessão.
+- Na aba Treinos, Iniciar treino sempre abre uma sessão livre sem exercícios. Inicie sessões com ficha somente pela aba Fichas. O calendário filtra o histórico, sem agendar treinos nem alterar a data da sessão.
 - Exiba volume acumulado com a mesma fórmula já usada no aplicativo (carga × séries). A curva mostra os últimos oito registros. Não exiba metas, tendências ou placares fictícios.
 - Valide a navegação, os recordes, a seleção de ficha e a persistência do tema em e2e/essential.spec.js. CAPTURE pode indicar uma pasta para capturas de teste sem dados reais.
+- O pêssego 🍑 é o logo permanente do Pumpi. Mantenha-o ao lado do nome nas cinco abas.
+- O cronômetro de descanso fica no cabeçalho de sessões ativas, livres ou por ficha. Ele usa o horário de término e não altera o tempo total, os dados da sessão nem a fila.

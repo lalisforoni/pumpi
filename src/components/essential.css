@@ -184,19 +184,7 @@
   border-radius: 50%;
 }
 .launch {
-  padding: 0 11px 11px;
-}
-.launch .line {
-  padding: 18px 4px;
-}
-.launch select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-}
-.launch .line:focus-within {
-  outline: 2px solid var(--accent);
+  margin-bottom: 21px;
 }
 .primary {
   display: flex;
@@ -292,4 +280,59 @@
   .tabbar button {
     font-size: 10px;
   }
+}
+.rest {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 6px;
+  margin-top: 12px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.rest-title, .rest-inputs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rest-title {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0 auto 0 6px;
+}
+.rest select, .rest button {
+  width: 44px;
+  height: 44px;
+  text-align: center;
+}
+.rest select {
+  appearance: none;
+  background: var(--tint);
+  border-radius: 10px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.rest button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.rest .rest-play {
+  background: var(--accent);
+  color: var(--contrast);
+}
+.rest [role="timer"] {
+  color: var(--accent);
+  font-size: 24px;
+  text-align: center;
+  width: 100px;
+}
+@media (max-width: 370px) {
+  .rest-title svg {display: none}
+  .rest-title {margin-left: 0; font-size: 12px}
+  .rest {gap: 2px; padding: 4px}
+  .rest [role="timer"] {width: 80px}
 }
