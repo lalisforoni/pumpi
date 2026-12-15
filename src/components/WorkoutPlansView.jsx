@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   addWorkoutPlan,
   deleteWorkoutPlan,
   getWorkoutPlans,
   updateWorkoutPlan,
 } from "../lib/storage";
+import { supabase } from "../lib/supabase";
 import AddMachineModal from "./AddMachineModal";
 import ExerciseRow from "./ExerciseRow";
 
 export default function WorkoutPlansView({
   theme,
+  userId,
   sessions,
   onStartFromPlan,
 }) {
@@ -18,6 +20,41 @@ export default function WorkoutPlansView({
   const [plans, setPlans] = useState(getWorkoutPlans());
   const [editingPlan, setEditingPlan] = useState(null);
   const [modalGroup, setModalGroup] = useState(null);
+
+  const [remote, setRemote] = useState({ status: "loading", plans: [] });
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadPlans() {
+      try {
+        const { data, error } = await supabase
+          .from("pumpi_workout_plans")
+          .select("data")
+          .eq("user_id", userId)
+          .not("data", "is", null)
+          .order("id")
+          .abortSignal(controller.signal);
+        if (error) throw error;
+        const plans = data.map((row) => row.data).filter((plan) =>
+          typeof plan?.name === "string" &&
+          [plan.lower, plan.upper].every((group) =>
+            Array.isArray(group) && group.every((item) => typeof item?.machine === "string")
+          )
+        );
+        if (!controller.signal.aborted) setRemote({ status: "ready", plans });
+      } catch {
+        if (!controller.signal.aborted) setRemote({ status: "error", plans: [] });
+      }
+    }
+
+    loadPlans();
+    window.addEventListener("online", loadPlans);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", loadPlans);
+    };
+  }, [userId]);
 
   const emptyPlan = () => ({
     id: Date.now(),
@@ -391,7 +428,39 @@ export default function WorkoutPlansView({
         </button>
       </Card>
 
-      {plans.length === 0 ? (
+      {remote.status === "loading" && <p role="status">Buscando fichas da conta…</p>}
+      {remote.status === "error" && (
+        <p role="status">Não foi possível carregar as fichas da conta. Reabra Fichas para tentar novamente.</p>
+      )}
+      {remote.plans.map((plan) => (
+        <Card key={plan.id}>
+          <details>
+            <summary style={{ color: T.text, fontWeight: 800, cursor: "pointer" }}>
+              {plan.name}
+            </summary>
+            <p style={{ color: T.textSub, fontSize: "13px" }}>{plan.description}</p>
+            {[...plan.lower, ...plan.upper].map((item) => (
+              <p key={item.id} style={{ color: T.text, fontSize: "14px" }}>
+                {item.machine} · {item.series} × {item.reps}
+                {item.weight && ` · ${item.weight} kg`}
+              </p>
+            ))}
+            <button
+              type="button"
+              onClick={() => onStartFromPlan(plan)}
+              style={{
+                width: "100%", background: T.accent, color: T.accentText,
+                border: "none", borderRadius: "14px", padding: "14px",
+                fontWeight: 800, cursor: "pointer",
+              }}
+            >
+              Iniciar treino com esta ficha
+            </button>
+          </details>
+        </Card>
+      ))}
+
+      {plans.length === 0 && remote.status === "ready" && !remote.plans.length ? (
         <div style={{ textAlign: "center", padding: "50px 20px" }}>
           <p style={{ fontSize: "42px", marginBottom: "12px" }}>📋</p>
 
