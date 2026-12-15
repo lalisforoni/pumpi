@@ -1,4 +1,6 @@
+import { Trophy, Flame, Footprints, Dumbbell } from "lucide-react";
 export default function BattlesView({
+  showStats,
   theme,
   battles,
   friends,
@@ -12,14 +14,16 @@ export default function BattlesView({
 
   const myLower = sessions.reduce(
     (total, session) => total + (session.lower?.length || 0),
-    0
+    0,
   );
 
   const myStreak = () => {
     const done = sessions.filter((session) => session.status === "done");
 
     const days = [
-      ...new Set(done.map((session) => session.date?.slice(0, 10)).filter(Boolean)),
+      ...new Set(
+        done.map((session) => session.date?.slice(0, 10)).filter(Boolean),
+      ),
     ].sort();
 
     if (!days.length) return 0;
@@ -29,7 +33,10 @@ export default function BattlesView({
       .toISOString()
       .slice(0, 10);
 
-    if (days[days.length - 1] !== today && days[days.length - 1] !== yesterday) {
+    if (
+      days[days.length - 1] !== today &&
+      days[days.length - 1] !== yesterday
+    ) {
       return 0;
     }
 
@@ -37,8 +44,7 @@ export default function BattlesView({
 
     for (let i = days.length - 2; i >= 0; i--) {
       const diff =
-        (new Date(days[i + 1]) - new Date(days[i])) /
-        (1000 * 60 * 60 * 24);
+        (new Date(days[i + 1]) - new Date(days[i])) / (1000 * 60 * 60 * 24);
 
       if (diff === 1) streak += 1;
       else break;
@@ -65,12 +71,6 @@ export default function BattlesView({
     if (type === "streak") return "Sequência de treinos";
     if (type === "lower") return "Lower Body";
     return "Treinos concluídos";
-  };
-
-  const getBattleEmoji = (type) => {
-    if (type === "streak") return "🔥";
-    if (type === "lower") return "🍑";
-    return "💪";
   };
 
   const Card = ({ children, style = {}, onClick }) => (
@@ -108,30 +108,49 @@ export default function BattlesView({
 
   return (
     <div>
-      <Card
-        style={{
-          border: `1px solid ${T.accent}28`,
-          marginBottom: "16px",
-        }}
-      >
-        <SectionLabel>Meu status</SectionLabel>
-
-        <div
+      {showStats && (
+        <Card
           style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
-            gap: "10px",
+            border: `1px solid ${T.accent}28`,
+            marginBottom: "16px",
           }}
         >
-          <MiniStat label="sequência" value={myStreak()} emoji="🔥" T={T} />
-          <MiniStat label="lower" value={myLower} emoji="🍑" T={T} />
-          <MiniStat label="treinos" value={myDone} emoji="💪" T={T} />
-        </div>
-      </Card>
+          <SectionLabel>Meu status</SectionLabel>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr 1fr",
+              gap: "10px",
+            }}
+          >
+            <MiniStat
+              label="sequência"
+              value={myStreak()}
+              emoji={<Flame />}
+              T={T}
+            />
+            <MiniStat
+              label="lower"
+              value={myLower}
+              emoji={<Footprints />}
+              T={T}
+            />
+            <MiniStat
+              label="treinos"
+              value={myDone}
+              emoji={<Dumbbell />}
+              T={T}
+            />
+          </div>
+        </Card>
+      )}
 
       {battles.length === 0 ? (
         <div style={{ textAlign: "center", padding: "42px 20px" }}>
-          <p style={{ fontSize: "42px", marginBottom: "12px" }}>📈</p>
+          <p style={{ fontSize: "42px", marginBottom: "12px" }}>
+            <Trophy />
+          </p>
 
           <p
             style={{
@@ -174,7 +193,7 @@ export default function BattlesView({
                       fontFamily: "'DM Sans',sans-serif",
                     }}
                   >
-                    {getBattleEmoji(battle.type)} {getBattleTitle(battle.type)}
+                    <Trophy size={16} /> {getBattleTitle(battle.type)}
                   </p>
 
                   <p

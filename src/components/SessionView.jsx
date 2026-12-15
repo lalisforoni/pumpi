@@ -103,13 +103,13 @@ export default function SessionView({
   };
 
   const handleSaveEdit = async () => {
-    await onSave({
+    const saved = await onSave({
       ...session,
       status: "done",
       updatedAt: Date.now(),
     });
 
-    setEditMode(false);
+    if (saved) setEditMode(false);
   };
 
   const groups = [
@@ -250,7 +250,7 @@ export default function SessionView({
                     background: T.green,
                     border: "none",
                     borderRadius: "12px",
-                    color: "#fff",
+                    color: T.greenText,
                     fontWeight: 800,
                     fontSize: "12px",
                     padding: "9px 13px",

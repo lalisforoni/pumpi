@@ -1,92 +1,73 @@
 export const BRAND = {
-  peach: "#FF9E80",
-  coral: "#FF6B6B",
-  cream: "#FFF5F0",
-  black: "#1F1F1F",
-  beige: "#F4E7DF",
-  gray: "#A6A6A6",
-  white: "#FFFFFF",
-  success: "#4CAF50",
-  gold: "#FFC857",
-  lightGray: "#EAEAEA",
+  cream: "#F6F0E2",
+  paper: "#FFF9ED",
+  coffee: "#38281F",
+  terracotta: "#A54530",
+  peach: "#E09C7E",
+  butter: "#F3D581",
+};
+
+export const day = {
+  id: "dia",
+  label: "Dia",
+  icon: "🍑",
+  bg: BRAND.cream,
+  bgCard: BRAND.paper,
+  bgCardBorder: "#DDCCB5",
+  header: BRAND.cream,
+  text: BRAND.coffee,
+  textSub: "#6C5040",
+  textMuted: "#765A4A",
+  accent: BRAND.terracotta,
+  accentText: BRAND.paper,
+  peach: BRAND.peach,
+  coral: BRAND.terracotta,
+  cream: BRAND.cream,
+  green: "#526443",
+  greenText: BRAND.paper,
+  blue: "#965037",
+  blueText: BRAND.paper,
+  gold: "#846019",
+  inputBg: "#FFFCF5",
+  inputBorder: "#A68D75",
+  divider: "#E3D4BF",
+  scrollThumb: "#B8A087",
+  modalBg: BRAND.cream,
+  danger: "#9B362C",
+  dangerText: BRAND.paper,
+};
+
+export const night = {
+  id: "noite",
+  label: "Noite",
+  icon: "🍑",
+  bg: BRAND.coffee,
+  bgCard: "#47342A",
+  bgCardBorder: "#725442",
+  header: BRAND.coffee,
+  text: BRAND.cream,
+  textSub: "#E0C8AE",
+  textMuted: "#D0AE95",
+  accent: BRAND.butter,
+  accentText: BRAND.coffee,
+  peach: BRAND.peach,
+  coral: "#ECA487",
+  cream: BRAND.cream,
+  green: "#BCCA9F",
+  greenText: BRAND.coffee,
+  blue: "#E7AD90",
+  blueText: BRAND.coffee,
+  gold: BRAND.butter,
+  inputBg: "#4C392F",
+  inputBorder: "#A6866D",
+  divider: "#654B3B",
+  scrollThumb: "#9B7A60",
+  modalBg: "#422F25",
+  danger: "#F0A08D",
+  dangerText: BRAND.coffee,
 };
 
 export function getTimeTheme() {
-  const h = new Date().getHours();
-
-  if (h >= 6 && h < 18) {
-    return {
-      id: "dia",
-      label: "Dia",
-      icon: "🍑",
-
-      bg: BRAND.cream,
-      bgCard: "rgba(255,255,255,0.78)",
-      bgCardBorder: "rgba(255,158,128,0.22)",
-
-      header: BRAND.cream,
-
-      text: BRAND.black,
-      textSub: "#8A6F64",
-      textMuted: BRAND.gray,
-
-      accent: BRAND.coral,
-      accentText: BRAND.white,
-
-      peach: BRAND.peach,
-      coral: BRAND.coral,
-      cream: BRAND.cream,
-
-      green: BRAND.success,
-      blue: BRAND.peach,
-      gold: BRAND.gold,
-
-      inputBg: "rgba(255,255,255,0.9)",
-      inputBorder: "rgba(255,158,128,0.28)",
-
-      divider: "rgba(31,31,31,0.08)",
-      scrollThumb: BRAND.beige,
-
-      modalBg: BRAND.cream,
-
-      danger: BRAND.coral,
-    };
-  }
-
-  return {
-    id: "noite",
-    label: "Noite",
-    icon: "🍑",
-
-    bg: BRAND.black,
-    bgCard: "rgba(255,245,240,0.06)",
-    bgCardBorder: "rgba(255,158,128,0.18)",
-
-    header: BRAND.black,
-
-    text: BRAND.cream,
-    textSub: "#D8B8A8",
-    textMuted: "#8C7A72",
-
-    accent: BRAND.coral,
-    accentText: BRAND.white,
-
-    peach: BRAND.peach,
-    coral: BRAND.coral,
-    cream: BRAND.cream,
-
-    green: BRAND.success,
-    blue: BRAND.peach,
-    gold: BRAND.gold,
-
-    inputBg: "rgba(255,245,240,0.08)",
-    inputBorder: "rgba(255,158,128,0.22)",
-
-    divider: "rgba(255,245,240,0.08)",
-    scrollThumb: "#4A3A34",
-
-    modalBg: "#292322",
-
-    danger: BRAND.coral,
-  };
+  const hour = new Date().getHours();
+  return hour >= 6 && hour < 18 ? day : night;
 }

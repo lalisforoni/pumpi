@@ -1,0 +1,295 @@
+.essential {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
+  position: relative;
+  --surface: color-mix(in srgb, var(--card), white 7%);
+  --edge: color-mix(in srgb, var(--rule), transparent 45%);
+  --tint: color-mix(in srgb, var(--olive) 10%, var(--card));
+}
+.essential :where(button, select) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+.essential button:active {
+  opacity: 0.75;
+}
+.essential button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.essential svg {
+  flex-shrink: 0;
+  stroke-width: 1.8;
+}
+.essential h1,
+.essential h2,
+.essential b {
+  letter-spacing: -0.035em;
+  font-weight: 780;
+}
+.essential h1 {
+  font-size: 32px;
+  line-height: 44px;
+}
+.essential h2 {
+  font-size: 22px;
+  margin: 6px 0;
+}
+.essential small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-weight: 500;
+}
+.essential-header {
+  padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 20px;
+  letter-spacing: -1px;
+  font-weight: 850;
+  margin-bottom: 17px;
+}
+.spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.spread button,
+.addFriend {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.addFriend {
+  position: absolute;
+  right: 20px;
+  top: calc(58px + env(safe-area-inset-top));
+}
+.tabbar {
+  display: flex;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  width: min(456px, calc(100% - 24px));
+  z-index: 15;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--card) 93%, transparent);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 5px 24px #38281f18;
+  border: 1px solid var(--edge);
+  padding: 5px;
+}
+.tabbar button,
+.week button {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 7px 0;
+}
+.tabbar button[aria-current] {
+  color: var(--accent);
+}
+.tabbar button[aria-current] svg {
+  stroke-width: 2.6;
+}
+.week {
+  display: flex;
+  margin: 0 0 18px;
+}
+.week b {
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.today,
+.primary,
+.segments button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--contrast);
+}
+.sheet {
+  background: var(--surface);
+  border-radius: 17px;
+  border: 1px solid var(--edge);
+  margin: 8px 0 21px;
+  overflow: hidden;
+}
+.line {
+  display: flex;
+  width: 100%;
+  position: relative;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 16px 14px;
+  font-weight: 570;
+  font-size: 14px;
+  min-height: 54px;
+  cursor: pointer;
+}
+.sheet .line + .line {
+  border-top: 1px solid var(--edge);
+}
+.line > svg:last-child,
+.line > select:last-child,
+.line > small {
+  margin-left: auto;
+}
+.line > small + svg:last-child {
+  margin-left: 0;
+}
+.copy {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.copy b,
+.line b {
+  font-size: 17px;
+}
+.copy small {
+  color: var(--olive);
+  margin-top: 2px;
+}
+.exercise-icon,
+.initial {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--tint);
+  color: var(--olive);
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.initial {
+  border-radius: 50%;
+}
+.launch {
+  padding: 0 11px 11px;
+}
+.launch .line {
+  padding: 18px 4px;
+}
+.launch select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.launch .line:focus-within {
+  outline: 2px solid var(--accent);
+}
+.primary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 700;
+  min-height: 50px;
+  border-radius: 12px;
+}
+.segments,
+.stats {
+  display: flex;
+  align-items: center;
+  margin: 4px 0 22px;
+}
+.segments {
+  background: var(--edge);
+  padding: 3px;
+  border-radius: 24px;
+}
+.segments button,
+.stats div {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+.segments button {
+  min-height: 38px;
+  border-radius: 22px;
+}
+.stats b {
+  display: block;
+  font-size: 23px;
+}
+.stats div + div {
+  border-left: 1px solid var(--rule);
+}
+.ring {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 65px;
+  height: 65px;
+  background:
+    radial-gradient(circle closest-side, var(--surface) 72%, transparent 74%),
+    conic-gradient(var(--accent) var(--progress), var(--edge) 0);
+}
+.volume {
+  padding: 16px;
+  font-weight: 700;
+}
+.volume svg {
+  color: var(--accent);
+  width: 100%;
+}
+.ratio {
+  height: 9px;
+  border-radius: 8px;
+  margin-top: 9px;
+  background: linear-gradient(
+    to right,
+    var(--olive) var(--ratio),
+    var(--accent) var(--ratio)
+  );
+}
+.identity {
+  cursor: auto;
+  gap: 18px;
+  padding: 8px 6px 20px;
+}
+.identity .ratio {
+  margin: 7px 0;
+}
+.essential select {
+  max-width: 100%;
+}
+@media (max-width: 355px) {
+  .line {
+    gap: 7px;
+    padding: 12px 9px;
+  }
+  .stats div,
+  .segments button {
+    font-size: 11px;
+  }
+  .stats b {
+    font-size: 19px;
+  }
+  .tabbar button {
+    font-size: 10px;
+  }
+}

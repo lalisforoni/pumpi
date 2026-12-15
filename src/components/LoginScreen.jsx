@@ -1,16 +1,70 @@
-import { useState } from "react";
-import { supabase } from "../lib/supabase";
+import { useRef, useState } from "react";
+import { supabase, requestPasswordReset, createRecoveryClient, recoveryCodesEnabled } from "../lib/supabase";
 
-export default function LoginScreen({ theme, onLogin }) {
+export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recovery, onRecoveryDone, signingOut, recoveryEmail }) {
   const T = theme;
 
   const [mode, setMode] = useState("login");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(recoveryEmail || "");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [code, setCode] = useState("");
+  const [codeStep, setCodeStep] = useState(recoveryEmail ? "request" : null);
+  const [resendAt, setResendAt] = useState(0);
+  const [canResend, setCanResend] = useState(true);
+  const recoveryAuth = useRef(null);
+
+  function startResendCooldown() {
+    const until = Date.now() + 60_000;
+    setResendAt(until);
+    setCanResend(false);
+    window.setTimeout(() => setCanResend(true), 60_000);
+  }
+
+  function recoveryError(error) {
+    if (error?.status === 429) return "Limite de envios atingido. Aguarde antes de pedir outro código.";
+    return "Não foi possível enviar o e-mail. Tente novamente em instantes.";
+  }
+
+  const verifyCode = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const auth = createRecoveryClient();
+      if (!auth) throw new Error();
+      const result = await auth.verifyOtp({ email: email.trim().toLowerCase(), token: code, type: "recovery" });
+      if (result.error || !result.data.session) throw new Error();
+      recoveryAuth.current = auth;
+      setCode("");
+      setPassword("");
+      setCodeStep("password");
+    } catch {
+      setError("Código inválido ou expirado. Confira o e-mail ou peça outro código.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const saveRecoveredPassword = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    const { error } = await recoveryAuth.current.updateUser({ password })
+      .catch(() => ({ error: true }));
+    if (error) {
+      setError("Não foi possível salvar a senha. Use uma senha com pelo menos 6 caracteres e tente novamente.");
+    } else {
+      recoveryAuth.current = null;
+      setPassword("");
+      setCodeStep(null);
+      setSuccess("Senha alterada. Entre com sua nova senha.");
+    }
+    setLoading(false);
+  };
 
   const handleSubmit = async () => {
     setLoading(true);
@@ -18,6 +72,7 @@ export default function LoginScreen({ theme, onLogin }) {
     setSuccess("");
 
     try {
+      if (!supabase) throw new Error("Conexão com a conta indisponível.");
       if (mode === "login") {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim().toLowerCase(),
@@ -30,11 +85,12 @@ export default function LoginScreen({ theme, onLogin }) {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
+          options: { data: { username: username.trim().toLowerCase() } },
         });
 
         if (error) throw error;
 
-        if (data.user) {
+        if (data.session && data.user) {
           await supabase.from("profiles").upsert(
             {
               id: data.user.id,
@@ -44,11 +100,9 @@ export default function LoginScreen({ theme, onLogin }) {
             { onConflict: "id" }
           );
 
-          if (data.session) {
-            onLogin(data.user);
-          } else {
-            setSuccess("Conta criada. Confirme seu email para entrar.");
-          }
+          onLogin(data.user);
+        } else {
+          setSuccess("Conta criada. Confirme seu email para entrar.");
         }
       }
     } catch (e) {
@@ -64,24 +118,43 @@ export default function LoginScreen({ theme, onLogin }) {
       return;
     }
 
+    if (loading || (recoveryCodesEnabled && Date.now() < resendAt)) return;
     setLoading(true);
     setError("");
     setSuccess("");
 
-    const { error } = await supabase.auth.resetPasswordForEmail(
-      email.trim().toLowerCase(),
-      {
-        redirectTo: "https://pumpi-two.vercel.app/confirmed.html",
+    try {
+      if (!supabase) throw new Error("Conexão com a conta indisponível.");
+      const { error } = await requestPasswordReset(email.trim().toLowerCase());
+      if (error) throw error;
+      if (recoveryCodesEnabled) {
+        setCode("");
+        setPassword("");
+        setCodeStep("code");
+        startResendCooldown();
       }
-    );
-
-    if (error) {
-      setError(error.message);
-    } else {
       setSuccess("Email de recuperação enviado.");
+    } catch (error) {
+      if (recoveryCodesEnabled && error?.status === 429) startResendCooldown();
+      setError(recoveryCodesEnabled ? recoveryError(error) : error.message);
+    } finally {
+      setLoading(false);
     }
+  };
 
-    setLoading(false);
+  const updatePassword = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      await onRecoveryDone();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inputStyle = {
@@ -96,6 +169,70 @@ export default function LoginScreen({ theme, onLogin }) {
     outline: "none",
     marginBottom: "10px",
   };
+
+  if (codeStep) {
+    return (
+      <main style={{ background: T.bg, color: T.text, minHeight: "100vh", padding: 24 }}>
+        <div style={{ maxWidth: 370, margin: "40px auto", fontFamily: "'DM Sans',sans-serif" }}>
+          <h1>Recuperar senha</h1>
+          {codeStep === "request" ? (
+            <button type="button" disabled={loading || !canResend} onClick={handleForgotPassword}>
+              Enviar código para meu e-mail
+            </button>
+          ) : codeStep === "code" ? (
+            <>
+              <p>Abra o e-mail de recuperação e digite o código de 6 dígitos aqui.</p>
+              <form onSubmit={verifyCode}>
+                <label htmlFor="recovery-code">Código de recuperação</label>
+                <input id="recovery-code" style={inputStyle} inputMode="numeric" autoComplete="one-time-code"
+                  required pattern="[0-9]{6}" value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+                <button disabled={loading || code.length !== 6}>Confirmar código</button>
+              </form>
+              <button type="button" disabled={loading || !canResend} onClick={handleForgotPassword}>
+                Reenviar código
+              </button>
+              {!canResend && <p>Aguarde um minuto antes de tentar reenviar.</p>}
+            </>
+          ) : (
+            <form onSubmit={saveRecoveredPassword}>
+              <label htmlFor="recovered-password">Nova senha</label>
+              <input id="recovered-password" style={inputStyle} autoComplete="new-password"
+                type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} />
+              <button disabled={loading}>Salvar nova senha</button>
+            </form>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button type="button" disabled={loading} onClick={() => {
+            recoveryAuth.current = null;
+            if (recoveryEmail && onCancel) onCancel();
+            setCodeStep(null);
+            setCode("");
+            setPassword("");
+            setSuccess("");
+            setError("");
+          }}>Voltar para entrar</button>
+        </div>
+      </main>
+    );
+  }
+
+  if (recovery) {
+    return (
+      <main style={{ background: T.bg, color: T.text, minHeight: "100vh", padding: 24 }}>
+        <h1>Recuperar senha</h1>
+        {recovery === "ready" ? (
+          <form onSubmit={updatePassword}>
+            <input style={inputStyle} aria-label="Nova senha" autoComplete="new-password"
+              type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} />
+            <button disabled={loading || signingOut}>Salvar nova senha</button>
+          </form>
+        ) : <p>Abra o link no navegador em que solicitou a recuperação. Se o link expirar, solicite outro.</p>}
+        {error && <p role="alert">{error}</p>}
+        <a href={import.meta.env.BASE_URL}>Voltar ao Pumpi</a>
+      </main>
+    );
+  }
 
   return (
     <div
@@ -268,7 +405,8 @@ export default function LoginScreen({ theme, onLogin }) {
 
         <button
           onClick={handleSubmit}
-          disabled={loading}
+          aria-label={mode === "login" ? "Entrar na conta" : "Criar conta"}
+          disabled={loading || signingOut}
           style={{
             background: T.accent,
             border: "none",
@@ -295,7 +433,7 @@ export default function LoginScreen({ theme, onLogin }) {
         {mode === "login" && (
           <button
             onClick={handleForgotPassword}
-            disabled={loading}
+            disabled={loading || signingOut}
             style={{
               background: "none",
               border: "none",
@@ -311,6 +449,10 @@ export default function LoginScreen({ theme, onLogin }) {
             Esqueci minha senha
           </button>
         )}
+        <button onClick={onOffline} disabled={loading} style={{ ...inputStyle, marginTop: 14 }}>
+          Usar sem conta
+        </button>
+        {onCancel && <button onClick={onCancel} style={inputStyle}>Voltar aos treinos</button>}
       </div>
     </div>
   );

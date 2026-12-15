@@ -4,17 +4,19 @@ export default function BattleModal({
   detail,
   loading,
   onClose,
+  onShare,
 }) {
   const T = theme;
 
   const unit = getBattleUnit(battle.type);
   const period = getPeriod(battle);
 
-  const myValue = detail?.myValue || 0;
-  const friendValue = detail?.friendValue || 0;
+  const myValue = detail?.mine?.value ?? 0;
+  const friendValue = detail?.opponent?.value ?? 0;
   const max = Math.max(myValue, friendValue, 1);
 
   const winner =
+    !detail?.opponent ? "Aguardando o compartilhamento do outro participante." :
     myValue === friendValue
       ? "Empate até agora."
       : myValue > friendValue
@@ -165,14 +167,14 @@ export default function BattleModal({
                 T={T}
               />
 
-              <BattleBar
+              {detail.opponent && <BattleBar
                 label={`@${detail.friend.username}`}
                 value={friendValue}
                 max={max}
                 unit={unit}
                 color={T.green}
                 T={T}
-              />
+              />}
             </div>
 
             <div
@@ -185,16 +187,26 @@ export default function BattleModal({
             >
               <ScoreBox
                 label="Seus registros"
-                value={detail.mySessions.length}
+                value={detail.mine.records}
                 T={T}
               />
 
-              <ScoreBox
+              {detail.opponent && <ScoreBox
                 label="Registros amiga"
-                value={detail.friendSessions.length}
+                value={detail.opponent.records}
                 T={T}
-              />
+              />}
             </div>
+            <p style={{ color: T.textSub, fontSize: "12px" }}>
+              O outro participante recebe sua pontuação e a quantidade de treinos neste período.
+            </p>
+            <button type="button" onClick={() => onShare(!detail.shared)}
+              style={{
+                width: "100%", border: `1px solid ${T.accent}`, borderRadius: "14px",
+                background: T.bgCard, color: T.text, padding: "12px", marginBottom: "10px", fontWeight: 700,
+              }}>
+              {detail.shared ? "Parar de compartilhar meu placar" : "Compartilhar meu placar"}
+            </button>
           </>
         )}
 
