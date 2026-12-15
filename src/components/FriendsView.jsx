@@ -1,22 +1,21 @@
-import { useEffect, useState } from "react";
+import { UserPlus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   acceptFriendRequest,
   createBattleRequest,
   loadFriendsData,
-  loadUserSessions,
+  loadBattleScoreboard,
   searchProfileByEmail,
   sendFriendRequest,
 } from "../lib/friendsApi";
-
-import { getFriendsCache, saveFriendsCache } from "../lib/storage";
 
 import FriendsList from "./friends/FriendsList";
 import AddFriend from "./friends/AddFriend";
 import BattlesView from "./friends/BattlesView";
 import BattleModal from "./friends/BattleModal";
 
-export default function FriendsView({ theme, user, sessions }) {
+export default function FriendsView({ theme, user, sessions, store }) {
   const T = theme;
 
   const [tab, setTab] = useState("friends");
@@ -33,18 +32,7 @@ export default function FriendsView({ theme, user, sessions }) {
   const [selectedBattle, setSelectedBattle] = useState(null);
   const [battleDetail, setBattleDetail] = useState(null);
   const [loadingBattle, setLoadingBattle] = useState(false);
-
-  useEffect(() => {
-    const cached = getFriendsCache();
-
-    if (cached && (!cached.userId || cached.userId === user?.id)) {
-      setFriends(cached.friends || []);
-      setPending(cached.pending || []);
-      setSent(cached.sent || []);
-      setBattles(cached.battles || []);
-      setSuggestions(cached.suggestions || []);
-    }
-  }, [user?.id]);
+  const scoreRequest = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -93,11 +81,14 @@ export default function FriendsView({ theme, user, sessions }) {
       setBattles(result.battles || []);
       setSuggestions(result.suggestions || []);
 
-      saveFriendsCache(cachedResult);
+      await store.saveFriends(cachedResult).catch(() => {});
     } catch (error) {
       console.error("refreshFriends falhou:", error.message);
 
-      const cached = getFriendsCache();
+      const cached = await store
+        .read()
+        .then((snapshot) => snapshot.friends)
+        .catch(() => null);
 
       if (cached && (!cached.userId || cached.userId === user?.id)) {
         setFriends(cached.friends || []);
@@ -155,99 +146,24 @@ export default function FriendsView({ theme, user, sessions }) {
     }
   };
 
-  const getPeriod = (battle) => {
-    const end = battle.ends_at ? new Date(battle.ends_at) : new Date();
-
-    const start = battle.created_at
-      ? new Date(battle.created_at)
-      : new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
-
-    return { start, end };
-  };
-
-  const filterBattleSessions = (list, battle) => {
-    const { start, end } = getPeriod(battle);
-
-    return list.filter((session) => {
-      if (session.status !== "done") return false;
-
-      const date = new Date(session.date);
-      return date >= start && date <= end;
-    });
-  };
-
-  const calcStreakFromSessions = (list) => {
-    const days = [
-      ...new Set(
-        list
-          .filter((session) => session.status === "done")
-          .map((session) => session.date?.slice(0, 10))
-          .filter(Boolean)
-      ),
-    ].sort();
-
-    if (!days.length) return 0;
-
-    let best = 1;
-    let current = 1;
-
-    for (let index = 1; index < days.length; index++) {
-      const diff =
-        (new Date(days[index]) - new Date(days[index - 1])) /
-        (1000 * 60 * 60 * 24);
-
-      if (diff === 1) current += 1;
-      else current = 1;
-
-      if (current > best) best = current;
-    }
-
-    return best;
-  };
-
-  const calcBattleValue = (type, list) => {
-    if (type === "streak") return calcStreakFromSessions(list);
-
-    if (type === "lower") {
-      return list.reduce(
-        (total, session) => total + (session.lower?.length || 0),
-        0
-      );
-    }
-
-    return list.filter((session) => session.status === "done").length;
-  };
-
-  const openBattle = async (battle, friend) => {
+  const openBattle = async (battle, friend, shareScore) => {
+    const request = ++scoreRequest.current;
     setSelectedBattle(battle);
     setBattleDetail(null);
     setLoadingBattle(true);
 
     try {
-      const friendSessions = await loadUserSessions(friend.id);
-
-      const myPeriodSessions = filterBattleSessions(sessions, battle);
-      const friendPeriodSessions = filterBattleSessions(friendSessions, battle);
-
-      const myValue = calcBattleValue(battle.type, myPeriodSessions);
-      const friendValue = calcBattleValue(battle.type, friendPeriodSessions);
-
-      setBattleDetail({
-        friend,
-        mySessions: myPeriodSessions,
-        friendSessions: friendPeriodSessions,
-        myValue,
-        friendValue,
-      });
-    } catch (error) {
-      console.error("openBattle falhou:", error.message);
-
-      setBattleDetail({
-        error:
-          "Não consegui carregar os dados do seu amigo. Verifique as permissões da tabela sessions no Supabase.",
-      });
+      const scoreboard = await loadBattleScoreboard(battle.id, shareScore);
+      if (request === scoreRequest.current)
+        setBattleDetail({ friend, ...scoreboard });
+    } catch {
+      if (request === scoreRequest.current) {
+        setBattleDetail({
+          error: "Não foi possível carregar o placar. Tente novamente.",
+        });
+      }
     } finally {
-      setLoadingBattle(false);
+      if (request === scoreRequest.current) setLoadingBattle(false);
     }
   };
 
@@ -291,44 +207,27 @@ export default function FriendsView({ theme, user, sessions }) {
 
   return (
     <div>
-      <div
-        style={{
-          display: "flex",
-          background: T.bgCard,
-          borderRadius: "14px",
-          padding: "4px",
-          marginBottom: "16px",
-          border: `1px solid ${T.bgCardBorder}`,
-        }}
+      <button
+        className="addFriend"
+        aria-label="Adicionar amigo"
+        onClick={() => setTab("add")}
       >
-        {["friends", "battles", "add"].map((item) => (
-          <button
-            key={item}
-            onClick={() => setTab(item)}
-            style={{
-              flex: 1,
-              padding: "9px",
-              background: tab === item ? T.accent : "transparent",
-              border: "none",
-              borderRadius: "10px",
-              color: tab === item ? T.accentText : T.textSub,
-              fontWeight: 800,
-              fontSize: "11px",
-              cursor: "pointer",
-              fontFamily: "'DM Sans',sans-serif",
-              textTransform: "uppercase",
-              letterSpacing: "0.4px",
-            }}
-          >
-            {item === "friends"
-              ? `Amigos${pending.length > 0 ? ` (${pending.length})` : ""}`
-              : item === "battles"
-              ? "Progresso"
-              : "Adicionar"}
+        <UserPlus />
+      </button>
+      <div className="segments">
+        {[
+          ["friends", "Amigos"],
+          ["battles", "Progresso"],
+          ["list", "Batalhas"],
+        ].map(([id, name]) => (
+          <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
+            {name}
+            {id === "friends" && pending.length > 0
+              ? " (" + pending.length + ")"
+              : ""}
           </button>
         ))}
       </div>
-
       {loading && !hasAnyFriendData && (
         <Card>
           <p
@@ -364,10 +263,13 @@ export default function FriendsView({ theme, user, sessions }) {
         />
       )}
 
-      {tab === "battles" && (
+      {(tab === "battles" ||
+        tab === "list" ||
+        (tab === "friends" && battles.length > 0)) && (
         <BattlesView
           theme={T}
-          battles={battles}
+          showStats={tab === "battles"}
+          battles={tab === "friends" ? battles.slice(0, 1) : battles}
           friends={friends}
           sessions={sessions}
           user={user}
@@ -486,7 +388,11 @@ export default function FriendsView({ theme, user, sessions }) {
           battle={selectedBattle}
           detail={battleDetail}
           loading={loadingBattle}
+          onShare={(share) =>
+            openBattle(selectedBattle, battleDetail.friend, share)
+          }
           onClose={() => {
+            scoreRequest.current++;
             setSelectedBattle(null);
             setBattleDetail(null);
           }}

@@ -1,63 +1,45 @@
-import { useEffect, useState } from "react";
-import {
-  addWorkoutPlan,
-  deleteWorkoutPlan,
-  getWorkoutPlans,
-  updateWorkoutPlan,
-} from "../lib/storage";
-import { supabase } from "../lib/supabase";
+import { ExerciseIcon, countLabel } from "./Essential";
+import { ChevronRight, Plus } from "lucide-react";
+import { useState } from "react";
 import AddMachineModal from "./AddMachineModal";
 import ExerciseRow from "./ExerciseRow";
 
+function PlanCard({ theme: T, children, onClick, style = {} }) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        background: T.bgCard,
+        border: `1px solid ${T.bgCardBorder}`,
+        borderRadius: "16px",
+        padding: "16px",
+        marginBottom: "10px",
+        cursor: onClick ? "pointer" : "default",
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export default function WorkoutPlansView({
   theme,
-  userId,
   sessions,
   onStartFromPlan,
+  plans,
+  onCommit,
 }) {
   const T = theme;
 
-  const [plans, setPlans] = useState(getWorkoutPlans());
-  const [editingPlan, setEditingPlan] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const editingPlan = plans.find(
+    (plan) => String(plan.id) === String(editingId),
+  );
   const [modalGroup, setModalGroup] = useState(null);
 
-  const [remote, setRemote] = useState({ status: "loading", plans: [] });
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadPlans() {
-      try {
-        const { data, error } = await supabase
-          .from("pumpi_workout_plans")
-          .select("data")
-          .eq("user_id", userId)
-          .not("data", "is", null)
-          .order("id")
-          .abortSignal(controller.signal);
-        if (error) throw error;
-        const plans = data.map((row) => row.data).filter((plan) =>
-          typeof plan?.name === "string" &&
-          [plan.lower, plan.upper].every((group) =>
-            Array.isArray(group) && group.every((item) => typeof item?.machine === "string")
-          )
-        );
-        if (!controller.signal.aborted) setRemote({ status: "ready", plans });
-      } catch {
-        if (!controller.signal.aborted) setRemote({ status: "error", plans: [] });
-      }
-    }
-
-    loadPlans();
-    window.addEventListener("online", loadPlans);
-    return () => {
-      controller.abort();
-      window.removeEventListener("online", loadPlans);
-    };
-  }, [userId]);
-
   const emptyPlan = () => ({
-    id: Date.now(),
+    id: crypto.randomUUID(),
     name: "Treino A",
     description: "",
     lower: [],
@@ -67,33 +49,27 @@ export default function WorkoutPlansView({
   });
 
   const createPlan = () => {
-    const next = addWorkoutPlan(emptyPlan());
-    setPlans(next);
+    const plan = emptyPlan();
+    return onCommit(plan.id, plan);
   };
 
-  const removePlan = (id) => {
-    deleteWorkoutPlan(id);
-
-    const refreshedPlans = getWorkoutPlans();
-
-    setPlans(refreshedPlans);
-    setEditingPlan(null);
-    setModalGroup(null);
+  const removePlan = async (id) => {
+    if (await onCommit(id, null)) {
+      setEditingId(null);
+      setModalGroup(null);
+    }
   };
 
-  const savePlan = (plan) => {
-    const next = updateWorkoutPlan(plan.id, plan);
-    setPlans(next);
-
-    const refreshed = next.find((item) => String(item.id) === String(plan.id));
-    setEditingPlan(refreshed || null);
+  const savePlan = async (plan) => {
+    const updated = { ...plan, updatedAt: Date.now() };
+    await onCommit(plan.id, updated);
   };
 
   const updateExercise = (group, id, updatedExercise) => {
     const updatedPlan = {
       ...editingPlan,
       [group]: (editingPlan[group] || []).map((exercise) =>
-        exercise.id === id ? { ...exercise, ...updatedExercise } : exercise
+        exercise.id === id ? { ...exercise, ...updatedExercise } : exercise,
       ),
     };
 
@@ -104,7 +80,7 @@ export default function WorkoutPlansView({
     const updatedPlan = {
       ...editingPlan,
       [group]: (editingPlan[group] || []).filter(
-        (exercise) => exercise.id !== id
+        (exercise) => exercise.id !== id,
       ),
     };
 
@@ -153,29 +129,12 @@ export default function WorkoutPlansView({
     { key: "upper", label: "Upper Body", color: T.blue },
   ];
 
-  const Card = ({ children, onClick, style = {} }) => (
-    <div
-      onClick={onClick}
-      style={{
-        background: T.bgCard,
-        border: `1px solid ${T.bgCardBorder}`,
-        borderRadius: "16px",
-        padding: "16px",
-        marginBottom: "10px",
-        cursor: onClick ? "pointer" : "default",
-        ...style,
-      }}
-    >
-      {children}
-    </div>
-  );
-
   if (editingPlan) {
     return (
       <div>
         <button
           type="button"
-          onClick={() => setEditingPlan(null)}
+          onClick={() => setEditingId(null)}
           style={{
             background: "none",
             border: "none",
@@ -190,7 +149,7 @@ export default function WorkoutPlansView({
           ← Voltar para fichas
         </button>
 
-        <Card>
+        <PlanCard theme={T}>
           <input
             value={editingPlan.name}
             onChange={(event) =>
@@ -229,7 +188,7 @@ export default function WorkoutPlansView({
               outline: "none",
             }}
           />
-        </Card>
+        </PlanCard>
 
         {groups.map((group) => (
           <div key={group.key} style={{ marginBottom: "22px" }}>
@@ -372,7 +331,7 @@ export default function WorkoutPlansView({
             onAdd={(machine) => addExercise(modalGroup, machine)}
             onClose={() => setModalGroup(null)}
             existingMachines={(editingPlan[modalGroup] || []).map(
-              (exercise) => exercise.machine
+              (exercise) => exercise.machine,
             )}
             allSessions={sessions || []}
           />
@@ -382,155 +341,31 @@ export default function WorkoutPlansView({
   }
 
   return (
-    <div>
-      <Card>
-        <p
-          style={{
-            color: T.text,
-            fontSize: "18px",
-            fontWeight: 800,
-            margin: "0 0 6px",
-            fontFamily: "'DM Sans',sans-serif",
-          }}
-        >
-          Fichas de treino
-        </p>
-
-        <p
-          style={{
-            color: T.textSub,
-            fontSize: "13px",
-            lineHeight: 1.5,
-            margin: "0 0 14px",
-            fontFamily: "'DM Sans',sans-serif",
-          }}
-        >
-          Crie treinos A/B/C e comece uma sessão com os exercícios já carregados.
-        </p>
-
-        <button
-          type="button"
-          onClick={createPlan}
-          style={{
-            width: "100%",
-            background: T.accent,
-            border: "none",
-            borderRadius: "14px",
-            color: T.accentText,
-            fontWeight: 800,
-            fontSize: "13px",
-            padding: "14px",
-            cursor: "pointer",
-            fontFamily: "'DM Sans',sans-serif",
-          }}
-        >
-          Criar nova ficha
-        </button>
-      </Card>
-
-      {remote.status === "loading" && <p role="status">Buscando fichas da conta…</p>}
-      {remote.status === "error" && (
-        <p role="status">Não foi possível carregar as fichas da conta. Reabra Fichas para tentar novamente.</p>
-      )}
-      {remote.plans.map((plan) => (
-        <Card key={plan.id}>
-          <details>
-            <summary style={{ color: T.text, fontWeight: 800, cursor: "pointer" }}>
-              {plan.name}
-            </summary>
-            <p style={{ color: T.textSub, fontSize: "13px" }}>{plan.description}</p>
-            {[...plan.lower, ...plan.upper].map((item) => (
-              <p key={item.id} style={{ color: T.text, fontSize: "14px" }}>
-                {item.machine} · {item.series} × {item.reps}
-                {item.weight && ` · ${item.weight} kg`}
-              </p>
-            ))}
-            <button
-              type="button"
-              onClick={() => onStartFromPlan(plan)}
-              style={{
-                width: "100%", background: T.accent, color: T.accentText,
-                border: "none", borderRadius: "14px", padding: "14px",
-                fontWeight: 800, cursor: "pointer",
-              }}
-            >
-              Iniciar treino com esta ficha
-            </button>
-          </details>
-        </Card>
-      ))}
-
-      {plans.length === 0 && remote.status === "ready" && !remote.plans.length ? (
-        <div style={{ textAlign: "center", padding: "50px 20px" }}>
-          <p style={{ fontSize: "42px", marginBottom: "12px" }}>📋</p>
-
-          <p
-            style={{
-              color: T.textSub,
-              fontSize: "14px",
-              lineHeight: 1.6,
-              fontFamily: "'DM Sans',sans-serif",
-            }}
+    <>
+      <div className="sheet">
+        {!plans.length && <p className="line">Nenhuma ficha criada ainda.</p>}
+        {plans.map((plan) => (
+          <button
+            className="line"
+            key={plan.id}
+            onClick={() => setEditingId(plan.id)}
           >
-            Nenhuma ficha criada ainda.
-            <br />
-            Crie seu Treino A, B ou C.
-          </p>
-        </div>
-      ) : (
-        plans.map((plan) => {
-          const total =
-            (plan.lower?.length || 0) + (plan.upper?.length || 0);
-
-          return (
-            <Card key={plan.id} onClick={() => setEditingPlan(plan)}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: "12px",
-                  alignItems: "flex-start",
-                }}
-              >
-                <div>
-                  <p
-                    style={{
-                      color: T.text,
-                      fontSize: "15px",
-                      fontWeight: 800,
-                      margin: "0 0 4px",
-                      fontFamily: "'DM Sans',sans-serif",
-                    }}
-                  >
-                    {plan.name}
-                  </p>
-
-                  <p
-                    style={{
-                      color: T.textSub,
-                      fontSize: "12px",
-                      margin: 0,
-                      fontFamily: "'DM Sans',sans-serif",
-                    }}
-                  >
-                    {plan.description || "Sem descrição"} · {total} exercícios
-                  </p>
-                </div>
-
-                <span
-                  style={{
-                    color: T.textMuted,
-                    fontSize: "18px",
-                    lineHeight: 1,
-                  }}
-                >
-                  ›
-                </span>
-              </div>
-            </Card>
-          );
-        })
-      )}
-    </div>
+            <ExerciseIcon item={plan} />
+            <span className="copy">
+              <b>{plan.name}</b>
+              <small>
+                {plan.description && plan.description + " · "}
+                {countLabel(plan)}
+              </small>
+            </span>
+            <ChevronRight size={19} />
+          </button>
+        ))}
+      </div>
+      <button className="primary" onClick={createPlan}>
+        <Plus />
+        Criar nova ficha
+      </button>
+    </>
   );
 }

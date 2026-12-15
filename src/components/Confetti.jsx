@@ -10,7 +10,7 @@ export default function Confetti({ onDone }) {
     c.width = window.innerWidth;
     c.height = window.innerHeight;
 
-    const cols = ["#d9895b","#f2a07e","#6fa886","#c87aff","#f0b84a","#fff","#60d0ff","#ffb3d9"];
+    const cols = ["#A54530", "#E09C7E", "#526443", "#BCCA9F", "#F3D581", "#FFF9ED"];
     const ps = Array.from({ length: 120 }, () => ({
       x: Math.random() * c.width,
       y: -30 - Math.random() * 300,

@@ -76,7 +76,7 @@ export default function FriendsList({
                     background: T.green,
                     border: "none",
                     borderRadius: "12px",
-                    color: "#fff",
+                    color: T.greenText,
                     fontWeight: 800,
                     fontSize: "12px",
                     padding: "8px 14px",
@@ -101,9 +101,8 @@ export default function FriendsList({
       )}
 
       {sent.length > 0 && (
-        <>
-          <SectionLabel>Pedidos enviados</SectionLabel>
-
+        <details className="sheet">
+          <summary className="line">Pedidos enviados · {sent.length}</summary>
           {sent.map((request) => (
             <Card key={request.id}>
               <div
@@ -145,13 +144,11 @@ export default function FriendsList({
               margin: "8px 0 16px",
             }}
           />
-        </>
+        </details>
       )}
 
       {friends.length === 0 && sent.length === 0 && pending.length === 0 ? (
         <div style={{ textAlign: "center", padding: "44px 20px" }}>
-          <p style={{ fontSize: "42px", marginBottom: "12px" }}>👯</p>
-
           <p
             style={{
               color: T.textSub,
@@ -166,76 +163,21 @@ export default function FriendsList({
           </p>
         </div>
       ) : (
-        friends.map((friend) => (
-          <Card key={friend.id}>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "10px",
-              }}
+        <div className="sheet">
+          {friends.map((friend) => (
+            <button
+              className="line"
+              key={friend.id}
+              onClick={() => onCompare(friend)}
             >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  minWidth: 0,
-                }}
-              >
-                <div
-                  style={{
-                    width: "38px",
-                    height: "38px",
-                    background: `${T.accent}18`,
-                    border: `1px solid ${T.accent}22`,
-                    borderRadius: "14px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "18px",
-                    flexShrink: 0,
-                  }}
-                >
-                  🍑
-                </div>
-
-                <p
-                  style={{
-                    color: T.text,
-                    fontWeight: 800,
-                    fontSize: "14px",
-                    margin: 0,
-                    fontFamily: "'DM Sans',sans-serif",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  @{friend.username}
-                </p>
-              </div>
-
-              <button
-                onClick={() => onCompare(friend)}
-                style={{
-                  background: T.bgCard,
-                  border: `1px solid ${T.bgCardBorder}`,
-                  borderRadius: "999px",
-                  color: T.accent,
-                  fontSize: "11px",
-                  fontWeight: 800,
-                  padding: "7px 12px",
-                  cursor: "pointer",
-                  fontFamily: "'DM Sans',sans-serif",
-                }}
-              >
-                Comparar
-              </button>
-            </div>
-          </Card>
-        ))
+              <span className="initial">
+                {friend.username?.[0]?.toUpperCase()}
+              </span>
+              <b className="copy">@{friend.username}</b>
+              <small>Comparar ›</small>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

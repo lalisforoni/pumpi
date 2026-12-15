@@ -1,19 +1,9 @@
+import { Header, Navigation, Home } from "./components/Essential";
+import { day, night } from "./lib/themes";
 import { useState, useEffect, useRef } from "react";
-import { supabase, saveWithRetry, deleteWithRetry } from "./lib/supabase";
-import {
-  STORAGE_KEY,
-  PENDING_KEY,
-  getDeletedSessionIds,
-  addDeletedSessionId,
-  removeDeletedSessionId,
-  mergeSessions,
-  sortSessions,
-} from "./lib/storage";
-import { getTimeTheme } from "./lib/themes";
-import { shouldSyncSession, markSessionUpdated } from "./lib/sync";
-import { calcDuration, formatLongDateBR } from "./lib/utils";
+import { supabase } from "./lib/supabase";
+import { syncWorkouts } from "./lib/sync";
 
-import LoginScreen from "./components/LoginScreen";
 import SessionView from "./components/SessionView";
 import FriendsView from "./components/FriendsView";
 import MetricsView from "./components/MetricsView";
@@ -22,260 +12,185 @@ import ManualSessionModal from "./components/ManualSessionModal";
 import CelebrationModal from "./components/CelebrationModal";
 import WorkoutPlansView from "./components/WorkoutPlansView";
 
-export default function Pumpi() {
+export default function Pumpi({
+  store,
+  user,
+  onAccount,
+  accountLabel,
+  onLogout,
+  onRecover,
+  theme: autoTheme,
+}) {
   const [data, setData] = useState({ sessions: [] });
-  const [user, setUser] = useState(null);
+
+  const appearance = data.preferences?.appearance;
+  const T =
+    appearance === "dia" ? day : appearance === "noite" ? night : autoTheme;
+  useEffect(() => {
+    document.body.style.backgroundColor = T.bg;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", T.bg);
+  }, [T, autoTheme]);
+  const [storageError, setStorageError] = useState(false);
   const [profile, setProfile] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
   const [tab, setTab] = useState("home");
   const [loaded, setLoaded] = useState(false);
-  const [theme, setTheme] = useState(getTimeTheme());
   const [celebration, setCelebration] = useState(false);
   const [showManual, setShowManual] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [syncStatus, setSyncStatus] = useState(null);
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState(null);
-  
 
+  const alive = useRef(true);
+  const syncing = useRef(null);
+  const localWrites = useRef(0);
+  const syncRequested = useRef(false);
+  const connectedUser = useRef(null);
+  connectedUser.current = user?.id;
   const touchStartY = useRef(0);
-  const T = theme;
+  useEffect(() => {
+    alive.current = true;
+    store
+      .read()
+      .then((snapshot) => {
+        if (alive.current) {
+          setData(snapshot);
+          setLoaded(true);
+          if (snapshot.outbox.length) setSyncStatus("pending");
+        }
+      })
+      .catch(() => {
+        if (alive.current) setStorageError(true);
+      });
+    return () => {
+      alive.current = false;
+    };
+  }, [store]);
 
   useEffect(() => {
-    const id = setInterval(() => setTheme(getTimeTheme()), 60000);
-    return () => clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-
-    const id = setInterval(() => {
-      if (tab !== "session") loadData(user.id);
-    }, 15 * 60 * 1000);
-
-    return () => clearInterval(id);
-  }, [user, tab]);
-
-  useEffect(() => {
-    let alive = true;
-
-  const init = async () => {
-  try {
-    const local = localStorage.getItem(STORAGE_KEY);
-
-    if (local) {
-      setData(JSON.parse(local));
+    if (!user?.id || !loaded) {
+      setProfile(null);
+      setPendingCount(0);
+      return;
     }
+    loadData();
+    const id = setInterval(loadData, 30000);
+    window.addEventListener("online", loadData);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("online", loadData);
+    };
+  }, [user?.id, loaded]);
 
-    if (alive) {
-      setLoaded(true);
-    }
+  function loadData() {
+    const uid = user?.id;
+    const available = () =>
+      alive.current && connectedUser.current === uid && navigator.onLine;
+    if (!uid || !available()) return Promise.resolve();
+    if (syncing.current) return syncing.current;
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!alive) return;
-
-    if (session?.user) {
-      setUser(session.user);
-      loadData(session.user.id);
-    }
-  } catch (e) {
-    console.error("Init falhou:", e?.message || e);
-
-    try {
-      const local = localStorage.getItem(STORAGE_KEY);
-      if (local) setData(JSON.parse(local));
-    } catch {}
-
-    if (alive) {
-      setLoaded(true);
-    }
-  }
-};
-
-init();
-
-const {
-  data: { subscription },
-} = supabase.auth.onAuthStateChange(async (event, session) => {
-  if (event === "SIGNED_IN" && session?.user) {
-    setUser(session.user);
-
-    const local = localStorage.getItem(STORAGE_KEY);
-    if (local) setData(JSON.parse(local));
-
-    setLoaded(true);
-    loadData(session.user.id);
-  }
-
-  if (event === "SIGNED_OUT") {
-    setUser(null);
-    setProfile(null);
-    setData({ sessions: [] });
-    setPendingCount(0);
-  }
-});
-
-return () => {
-  alive = false;
-  subscription.unsubscribe();
-};  
-  }, []);
-  
-  const loadData = async (uid) => {
-    try {
-      const { data: prof } = await supabase
+    setSyncStatus("saving");
+    const updateStatus = (status) => {
+      if (available()) setSyncStatus(status);
+    };
+    const signal = AbortSignal.timeout(8000);
+    Promise.allSettled([
+      supabase
         .from("profiles")
         .select("*")
         .eq("id", uid)
-        .maybeSingle();
-
-      if (prof) setProfile(prof);
-
-      const local = localStorage.getItem(STORAGE_KEY);
-      const localSessions = local ? JSON.parse(local).sessions || [] : [];
-
-      const deletedIds = getDeletedSessionIds();
-
-      const visibleLocal = localSessions.filter(
-        (s) => !deletedIds.includes(String(s.id))
-      );
-
-      const { data: rows, error } = await supabase
-        .from("sessions")
-        .select("*")
-        .eq("user_id", uid)
-        .order("id", { ascending: false })
-        .limit(150);
-
-      if (error) throw error;
-
-      const remote = (rows || []).map((row) => ({
-        ...row.data,
-        id: row.id,
-        updatedAt: row.updated_at ? Date.parse(row.updated_at) : row.id,
-      }));
-
-      const merged = mergeSessions(
-        remote.filter((s) => !deletedIds.includes(String(s.id))),
-        visibleLocal
-      );
-
-      setData({ sessions: merged });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessions: merged }));
-
-      const { data: pending } = await supabase
+        .maybeSingle()
+        .abortSignal(signal)
+        .then(({ data }) => {
+          if (available() && data) setProfile(data);
+        }),
+      supabase
         .from("friendships")
-        .select("*")
+        .select("id", { count: "exact", head: true })
         .eq("receiver_id", uid)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .abortSignal(signal)
+        .then(({ count }) => {
+          if (available() && count !== null) setPendingCount(count);
+        }),
+    ]);
 
-      if (pending) setPendingCount(pending.length);
-
-      try {
-        const pendingSync = JSON.parse(
-          localStorage.getItem(PENDING_KEY) || "[]"
-        ).map(String);
-
-        if (pendingSync.length > 0) {
-          for (const id of pendingSync) {
-            const session = merged.find((s) => String(s.id) === id);
-            if (session) await saveWithRetry(session, uid);
-          }
-
-          localStorage.removeItem(PENDING_KEY);
+    syncing.current = syncWorkouts(store, uid, available, (snapshot) => {
+      if (available() && localWrites.current === 0) setData(snapshot);
+    })
+      .then((ok) => updateStatus(ok === null ? null : ok ? "saved" : "pending"))
+      .catch(() => updateStatus("pending"))
+      .finally(() => {
+        syncing.current = null;
+        if (syncRequested.current && available()) {
+          syncRequested.current = false;
+          loadData();
         }
-      } catch {}
-    } catch (e) {
-      console.error("loadData falhou:", e);
+      });
+    return syncing.current;
+  }
 
-      try {
-        const local = localStorage.getItem(STORAGE_KEY);
-        if (local) setData(JSON.parse(local));
-      } catch {}
-    }
-  };
-
-  const saveSession = async (session, uid = user?.id) => {
-    if (!uid) return false;
-
-    setSyncStatus("saving");
-
-    const ok = await saveWithRetry(session, uid);
-
-    if (ok) {
-      setSyncStatus("saved");
-      setTimeout(() => setSyncStatus(null), 3000);
-
-      try {
-        const pending = JSON.parse(
-          localStorage.getItem(PENDING_KEY) || "[]"
-        ).map(String);
-
-        localStorage.setItem(
-          PENDING_KEY,
-          JSON.stringify(pending.filter((id) => id !== String(session.id)))
-        );
-      } catch {}
-
-      return true;
-    }
-
-    setSyncStatus("error");
-    setTimeout(() => setSyncStatus(null), 5000);
-
+  const persist = async (optimistic, write) => {
+    localWrites.current++;
+    setData(optimistic);
+    let saved = false;
     try {
-      const pending = JSON.parse(
-        localStorage.getItem(PENDING_KEY) || "[]"
-      ).map(String);
-
-      if (!pending.includes(String(session.id))) {
-        localStorage.setItem(
-          PENDING_KEY,
-          JSON.stringify([...pending, String(session.id)])
-        );
-      }
-    } catch {}
-
-    setTimeout(async () => {
-      if (!uid) return;
-
-      const ok2 = await saveWithRetry(session, uid);
-
-      if (ok2) {
-        setSyncStatus("saved");
-        setTimeout(() => setSyncStatus(null), 3000);
-
-        try {
-          const pending = JSON.parse(
-            localStorage.getItem(PENDING_KEY) || "[]"
-          ).map(String);
-
-          localStorage.setItem(
-            PENDING_KEY,
-            JSON.stringify(pending.filter((id) => id !== String(session.id)))
-          );
-        } catch {}
-      }
-    }, 10000);
-
-    return false;
+      await write();
+      saved = true;
+    } catch {
+      if (alive.current) setStorageError(true);
+    } finally {
+      localWrites.current--;
+    }
+    if (!alive.current) return saved;
+    if (localWrites.current === 0) {
+      store
+        .read()
+        .then((snapshot) => {
+          if (alive.current && localWrites.current === 0) setData(snapshot);
+        })
+        .catch(() => setStorageError(true));
+    }
+    if (saved) setStorageError(false);
+    return saved;
   };
 
-  const save = async (nextData) => {
-    const normalized = {
-      ...nextData,
-      sessions: sortSessions(nextData.sessions || []),
-    };
+  const commit = async (collection, id, value) => {
+    const saved = await persist(
+      (state) => {
+        const items = state[collection];
+        const present = items.some((item) => String(item.id) === String(id));
+        let next = items.filter((item) => String(item.id) !== String(id));
+        if (value)
+          next = present
+            ? items.map((item) =>
+                String(item.id) === String(id) ? value : item,
+              )
+            : [value, ...items];
+        return { ...state, [collection]: next };
+      },
+      () => store.commit(collection, id, value),
+    );
 
-    setData(normalized);
-
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-    } catch {}
+    if (saved && alive.current) {
+      if (user) setSyncStatus("pending");
+      if (syncing.current) syncRequested.current = true;
+      else loadData();
+    }
+    return saved;
   };
+
+  const savePreference = (name, value) =>
+    persist(
+      (state) => ({
+        ...state,
+        preferences: { ...state.preferences, [name]: value },
+      }),
+      () => store.savePreference(name, value),
+    );
 
   const newSession = async () => {
     const now = Date.now();
@@ -292,15 +207,10 @@ return () => {
       updatedAt: now,
     };
 
-    await save({
-      ...data,
-      sessions: [session, ...data.sessions],
-    });
+    if (!(await commit("sessions", session.id, session))) return;
 
     setActiveSession(session.id);
     setTab("session");
-
-    saveSession(session);
   };
 
   const startSessionFromPlan = async (plan) => {
@@ -328,197 +238,81 @@ return () => {
       updatedAt: now,
     };
 
-    await save({
-      ...data,
-      sessions: [session, ...data.sessions],
-    });
+    if (!(await commit("sessions", session.id, session))) return;
 
     setActiveSession(session.id);
     setTab("session");
-
-    saveSession(session);
   };
 
   const updateSession = async (updated) => {
-    const withTimestamp = markSessionUpdated(updated);
-
-    await save({
-      ...data,
-      sessions: data.sessions.map((session) =>
-        String(session.id) === String(withTimestamp.id)
-          ? withTimestamp
-          : session
-      ),
-    });
-
-    setActiveSession(withTimestamp.id);
-
-    if (shouldSyncSession(withTimestamp)) {
-      saveSession(withTimestamp);
+    const value = { ...updated, updatedAt: Date.now() };
+    if (await commit("sessions", updated.id, value)) {
+      setActiveSession(updated.id);
+      return true;
     }
+    return false;
   };
 
   const finishSession = async () => {
     const session = data.sessions.find(
-      (s) => String(s.id) === String(activeSession)
+      (item) => String(item.id) === String(activeSession),
     );
-
     if (!session) return;
-
-    const updated = markSessionUpdated({
-      ...session,
-      status: "done",
-      finishedAt: Date.now(),
-    });
-
-    await save({
-      ...data,
-      sessions: data.sessions.map((item) =>
-        String(item.id) === String(activeSession) ? updated : item
-      ),
-    });
-
-    setCelebration(true);
-    saveSession(updated);
-  };
-
-  const deleteSession = async (id) => {
-    addDeletedSessionId(id);
-
-    await save({
-      ...data,
-      sessions: data.sessions.filter((s) => String(s.id) !== String(id)),
-    });
-
-    setActiveSession(null);
-    setTab("home");
-
-    if (user) {
-      setSyncStatus("saving");
-
-      const ok = await deleteWithRetry(id, user.id);
-
-      if (ok) {
-        removeDeletedSessionId(id);
-        setSyncStatus("saved");
-        setTimeout(() => setSyncStatus(null), 3000);
-      } else {
-        setSyncStatus("error");
-        setTimeout(() => setSyncStatus(null), 5000);
-      }
+    if (
+      await updateSession({
+        ...session,
+        status: "done",
+        finishedAt: Date.now(),
+      })
+    ) {
+      setCelebration(true);
     }
   };
 
+  const deleteSession = async (id) => {
+    if (!(await commit("sessions", id, null))) return;
+    setActiveSession(null);
+    setTab("home");
+    setConfirmDeleteSessionId(null);
+  };
+
   const saveManualSession = async (session) => {
-    await save({
-      ...data,
-      sessions: [session, ...data.sessions],
-    });
+    if (!(await commit("sessions", session.id, session))) return;
 
     setShowManual(false);
     setActiveSession(null);
     setTab("home");
-
-    saveSession(session);
-  };
-
-  const logout = async () => {
-    await supabase.auth.signOut();
-
-    setUser(null);
-    setProfile(null);
-    setData({ sessions: [] });
-    setPendingCount(0);
-
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {}
   };
 
   const handleRefresh = async () => {
     if (refreshing) return;
-
     setRefreshing(true);
-
     try {
-      await Promise.race([
-        user?.id ? loadData(user.id) : Promise.resolve(),
-        new Promise((resolve) => setTimeout(() => resolve("timeout"), 8000)),
-      ]);
-    } catch (e) {
-      console.error("Refresh falhou:", e);
+      await loadData();
     } finally {
-      setRefreshing(false);
+      if (alive.current) setRefreshing(false);
     }
   };
 
   const currentSession = data.sessions.find(
-    (s) => String(s.id) === String(activeSession)
+    (s) => String(s.id) === String(activeSession),
   );
 
   const totalEx = (session) =>
     (session.lower?.length || 0) + (session.upper?.length || 0);
 
-  const statusBadge = (session) => {
-    if (session.status === "done") {
-      return {
-        label: "Pump entregue",
-        color: T.green,
-        bg: `${T.green}18`,
-      };
-    }
+  const sync = {
+    saving: {label: "Salvando...", color: T.accent},
+    saved: {label: "Sincronizado", color: T.green},
+    pending: {label: "Pendente de sincronização", color: T.danger},
+  }[syncStatus];
 
-    if (session.status === "active") {
-      return {
-        label: "Em andamento",
-        color: T.accent,
-        bg: `${T.accent}18`,
-      };
-    }
-
-    return {
-      label: "Pronto para treinar",
-      color: T.textMuted,
-      bg: T.bgCard,
-    };
-  };
-
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-
-    if (hour < 12) return "Bom dia";
-    if (hour < 18) return "Boa tarde";
-    return "Boa noite";
-  };
-
-  const displayName = profile?.username || user?.email?.split("@")[0] || "você";
-
-  const sync =
-    syncStatus === "saving"
-      ? {
-          icon: "🍑",
-          label: "Salvando...",
-          bg: `${T.accent}18`,
-          color: T.accent,
-          spin: true,
-        }
-      : syncStatus === "saved"
-      ? {
-          icon: "✓",
-          label: "Sincronizado",
-          bg: `${T.green}18`,
-          color: T.green,
-          spin: false,
-        }
-      : syncStatus === "error"
-      ? {
-          icon: "!",
-          label: "Erro ao salvar",
-          bg: `${T.danger}18`,
-          color: T.danger,
-          spin: false,
-        }
-      : null;
+  if (!loaded && storageError)
+    return (
+      <p role="alert">
+        Falha ao ler seus treinos. Recarregue para tentar novamente.
+      </p>
+    );
 
   if (!loaded) {
     return (
@@ -557,21 +351,19 @@ return () => {
     );
   }
 
-  if (!user) {
-    return (
-      <LoginScreen
-        theme={T}
-        onLogin={(loggedUser) => {
-          setUser(loggedUser);
-          loadData(loggedUser.id);
-        }}
-      />
-    );
-  }
-
   return (
     <div
+      className="essential"
       style={{
+        "--accent": T.accent,
+        "--contrast": T.accentText,
+        "--ink": T.text,
+        "--olive": T.green,
+        "--card": T.bgCard,
+        "--rule": T.bgCardBorder,
+        "--muted": T.textSub,
+        "--base": T.bg,
+        color: T.text,
         background: T.bg,
         minHeight: "100vh",
         maxWidth: "480px",
@@ -581,6 +373,11 @@ return () => {
         transition: "background 2s ease",
       }}
     >
+      {storageError && (
+        <p role="alert" style={{ color: T.text }}>
+          Falha ao salvar no dispositivo. Tente novamente.
+        </p>
+      )}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap');
         *{box-sizing:border-box;margin:0;padding:0;}
@@ -617,25 +414,27 @@ return () => {
         />
       )}
 
-      <div
-        style={{
-          padding: "calc(env(safe-area-inset-top) + 18px) 20px 16px",
-          borderBottom: `1px solid ${T.divider}`,
-          position: "sticky",
-          top: 0,
-          background: T.header,
-          zIndex: 10,
-        }}
-      >
+      {tab !== "session" ? (
+        <Header tab={tab} manual={() => setShowManual(true)} sync={sync} />
+      ) : (
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
+            padding: "calc(env(safe-area-inset-top) + 18px) 20px 16px",
+            borderBottom: `1px solid ${T.divider}`,
+            position: "sticky",
+            top: 0,
+            background: T.header,
+            zIndex: 10,
           }}
         >
-          {tab === "session" ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+            }}
+          >
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
               <button
                 onClick={() => setTab("home")}
@@ -673,145 +472,36 @@ return () => {
                 </button>
               )}
             </div>
-          ) : (
-            <div style={{ minWidth: 0 }}>
-              <p
-                style={{
-                  color: T.textMuted,
-                  fontSize: "10px",
-                  fontWeight: 800,
-                  letterSpacing: "1.8px",
-                  textTransform: "uppercase",
-                  fontFamily: "'DM Sans',sans-serif",
-                  margin: "0 0 5px",
-                }}
-              >
-                PUMPI
-              </p>
-
-              <h1
-                style={{
-                  color: T.text,
-                  fontSize: "21px",
-                  fontWeight: 800,
-                  lineHeight: 1.1,
-                  fontFamily: "'DM Sans',sans-serif",
-                  margin: 0,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {getGreeting()}, {displayName} 🍑
-              </h1>
-
-              <p
-                style={{
-                  color: T.textSub,
-                  fontSize: "12px",
-                  fontFamily: "'DM Sans',sans-serif",
-                  marginTop: "5px",
-                }}
-              >
-                Pronta para o treino de hoje?
-              </p>
-
-              {sync && (
-                <span
+            {tab === "session" && currentSession && (
+              <div style={{ textAlign: "right" }}>
+                <p
                   style={{
-                    marginTop: "8px",
-                    background: sync.bg,
-                    color: sync.color,
-                    borderRadius: "999px",
-                    padding: "4px 9px",
-                    fontSize: "10px",
-                    fontWeight: 800,
+                    color: T.textSub,
+                    fontSize: "11px",
                     fontFamily: "'DM Sans',sans-serif",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
                   }}
                 >
-                  <span className={sync.spin ? "pumpi-spin" : ""}>
-                    {sync.icon}
-                  </span>
-                  {sync.label}
-                </span>
-              )}
-            </div>
-          )}
+                  {new Date(currentSession.date).toLocaleDateString("pt-BR", {
+                    day: "2-digit",
+                    month: "short",
+                  })}
+                </p>
 
-          {tab === "home" && (
-            <div style={{ display: "flex", gap: "8px", flexShrink: 0 }}>
-              <button
-                onClick={() => setShowManual(true)}
-                style={{
-                  background: T.bgCard,
-                  border: `1px solid ${T.bgCardBorder}`,
-                  borderRadius: "14px",
-                  color: T.textSub,
-                  fontWeight: 800,
-                  fontSize: "14px",
-                  width: "42px",
-                  height: "42px",
-                  cursor: "pointer",
-                  fontFamily: "'DM Sans',sans-serif",
-                }}
-              >
-                📅
-              </button>
-
-              <button
-                onClick={newSession}
-                style={{
-                  background: T.accent,
-                  border: "none",
-                  borderRadius: "14px",
-                  color: T.accentText,
-                  fontWeight: 800,
-                  fontSize: "12px",
-                  padding: "0 16px",
-                  height: "42px",
-                  cursor: "pointer",
-                  fontFamily: "'DM Sans',sans-serif",
-                  letterSpacing: "0.4px",
-                  textTransform: "uppercase",
-                }}
-              >
-                Iniciar
-              </button>
-            </div>
-          )}
-
-          {tab === "session" && currentSession && (
-            <div style={{ textAlign: "right" }}>
-              <p
-                style={{
-                  color: T.textSub,
-                  fontSize: "11px",
-                  fontFamily: "'DM Sans',sans-serif",
-                }}
-              >
-                {new Date(currentSession.date).toLocaleDateString("pt-BR", {
-                  day: "2-digit",
-                  month: "short",
-                })}
-              </p>
-
-              <p
-                style={{
-                  color: T.textMuted,
-                  fontSize: "10px",
-                  marginTop: "2px",
-                  fontFamily: "'DM Sans',sans-serif",
-                }}
-              >
-                {totalEx(currentSession)} exercícios
-              </p>
-            </div>
-          )}
+                <p
+                  style={{
+                    color: T.textMuted,
+                    fontSize: "10px",
+                    marginTop: "2px",
+                    fontFamily: "'DM Sans',sans-serif",
+                  }}
+                >
+                  {totalEx(currentSession)} exercícios
+                </p>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {refreshing && (
         <div
@@ -841,7 +531,7 @@ return () => {
       )}
 
       <div
-        style={{ padding: "20px" }}
+        style={{ padding: "0 16px 50px" }}
         onTouchStart={(e) => {
           touchStartY.current = e.touches[0].clientY;
         }}
@@ -854,199 +544,24 @@ return () => {
           }
         }}
       >
-        {tab === "home" &&
-          (data.sessions.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "70px 20px" }}>
-              <div style={{ fontSize: "58px", marginBottom: "18px" }}>🍑</div>
-
-              <h2
-                style={{
-                  color: T.text,
-                  fontSize: "24px",
-                  fontWeight: 800,
-                  marginBottom: "8px",
-                  fontFamily: "'DM Sans',sans-serif",
-                  lineHeight: 1.12,
-                }}
-              >
-                Seu treino.
-                <br />
-                Seu pump.
-                <br />
-                Seu progresso.
-              </h2>
-
-              <p
-                style={{
-                  color: T.textSub,
-                  fontSize: "13px",
-                  lineHeight: 1.6,
-                  fontFamily: "'DM Sans',sans-serif",
-                  marginBottom: "22px",
-                }}
-              >
-                Comece com um treino simples.
-                <br />O importante é aparecer.
-              </p>
-
-              <button
-                onClick={newSession}
-                style={{
-                  background: T.accent,
-                  border: "none",
-                  borderRadius: "16px",
-                  color: T.accentText,
-                  fontWeight: 800,
-                  fontSize: "13px",
-                  padding: "15px 22px",
-                  cursor: "pointer",
-                  fontFamily: "'DM Sans',sans-serif",
-                  letterSpacing: "0.5px",
-                  textTransform: "uppercase",
-                }}
-              >
-                Iniciar treino
-              </button>
-            </div>
-          ) : (
-            sortSessions(data.sessions).map((session) => {
-              const total = totalEx(session);
-              const badge = statusBadge(session);
-              const duration = calcDuration(
-                session.startedAt,
-                session.finishedAt
-              );
-
-              return (
-                <div
-                  key={session.id}
-                  onClick={() => {
-                    setActiveSession(session.id);
-                    setTab("session");
-                  }}
-                  style={{
-                    background: T.bgCard,
-                    border: `1px solid ${T.bgCardBorder}`,
-                    borderRadius: "18px",
-                    padding: "16px",
-                    marginBottom: "10px",
-                    cursor: "pointer",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "flex-start",
-                      marginBottom: total > 0 ? "10px" : "0",
-                      gap: "12px",
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <p
-                        style={{
-                          color: T.text,
-                          fontWeight: 800,
-                          fontSize: "15px",
-                          fontFamily: "'DM Sans',sans-serif",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {formatLongDateBR
-                          ? formatLongDateBR(session.date)
-                          : new Date(session.date).toLocaleDateString("pt-BR", {
-                              weekday: "long",
-                              day: "2-digit",
-                              month: "long",
-                            })}
-                      </p>
-
-                      <p
-                        style={{
-                          color: T.textSub,
-                          fontSize: "12px",
-                          marginTop: "3px",
-                          fontFamily: "'DM Sans',sans-serif",
-                        }}
-                      >
-                        {session.lower?.length || 0} lower ·{" "}
-                        {session.upper?.length || 0} upper
-                        {duration ? ` · ${duration}` : ""}
-                        {session.manual ? " · manual" : ""}
-                      </p>
-                    </div>
-
-                    <span
-                      style={{
-                        background: badge.bg,
-                        color: badge.color,
-                        borderRadius: "999px",
-                        padding: "5px 10px",
-                        fontSize: "10px",
-                        fontWeight: 800,
-                        fontFamily: "'DM Sans',sans-serif",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {badge.label}
-                    </span>
-                  </div>
-
-                  {total > 0 && (
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "5px",
-                      }}
-                    >
-                      {[...(session.lower || []), ...(session.upper || [])]
-                        .slice(0, 4)
-                        .map((exercise, index) => (
-                          <span
-                            key={`${exercise.machine}-${index}`}
-                            style={{
-                              background: `${T.accent}10`,
-                              border: `1px solid ${T.accent}18`,
-                              borderRadius: "999px",
-                              padding: "4px 9px",
-                              color: T.textSub,
-                              fontSize: "11px",
-                              fontFamily: "'DM Sans',sans-serif",
-                            }}
-                          >
-                            {exercise.machine}
-                            {exercise.weight ? ` · ${exercise.weight}kg` : ""}
-                          </span>
-                        ))}
-
-                      {total > 4 && (
-                        <span
-                          style={{
-                            color: T.textMuted,
-                            fontSize: "11px",
-                            padding: "4px 0",
-                            fontFamily: "'DM Sans',sans-serif",
-                          }}
-                        >
-                          +{total - 4} mais
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          ))}
-
+        {tab === "home" && (
+          <Home
+            sessions={data.sessions}
+            plans={data.plans}
+            free={newSession}
+            start={startSessionFromPlan}
+            open={(id) => {
+              setActiveSession(id);
+              setTab("session");
+            }}
+          />
+        )}
         {tab === "session" && currentSession && (
           <>
             <SessionView
               session={currentSession}
               onUpdate={updateSession}
-              onSave={saveSession}
+              onSave={updateSession}
               theme={T}
               onFinish={finishSession}
               data={data.sessions}
@@ -1060,7 +575,7 @@ return () => {
                     background: T.green,
                     border: "none",
                     borderRadius: "16px",
-                    color: "#fff",
+                    color: T.greenText,
                     fontWeight: 800,
                     fontSize: "13px",
                     padding: "15px",
@@ -1106,129 +621,68 @@ return () => {
         {tab === "plans" && (
           <div style={{ paddingBottom: "100px" }}>
             <WorkoutPlansView
-              key={user.id}
-              userId={user.id}
               theme={T}
               sessions={data.sessions}
               onStartFromPlan={startSessionFromPlan}
+              plans={data.plans}
+              onCommit={(id, plan) => commit("plans", id, plan)}
             />
           </div>
         )}
 
         {tab === "metrics" && (
           <div style={{ paddingBottom: "100px" }}>
-            <MetricsView sessions={data.sessions} theme={T} />
+            <MetricsView
+              sessions={data.sessions}
+              theme={T}
+              workoutDays={data.preferences.workoutDays}
+              onWorkoutDays={(days) => savePreference("workoutDays", days)}
+            />
           </div>
         )}
 
         {tab === "friends" && (
           <div style={{ paddingBottom: "100px" }}>
-            <FriendsView theme={T} user={user} sessions={data.sessions} />
+            {user ? (
+              <FriendsView
+                theme={T}
+                user={user}
+                sessions={data.sessions}
+                store={store}
+              />
+            ) : (
+              <p style={{ color: T.text }}>
+                Entre na sua conta para usar amigos e batalhas.
+              </p>
+            )}
           </div>
         )}
 
         {tab === "profile" && (
           <div style={{ paddingBottom: "100px" }}>
             <ProfileView
+              appearance={appearance || "auto"}
+              onAppearance={(value) => savePreference("appearance", value)}
               profile={profile}
               sessions={data.sessions}
               theme={T}
-              onLogout={logout}
+              onLogout={onAccount}
+              onRecover={onRecover}
+              accountLabel={accountLabel}
+              onDisconnect={onLogout}
+              notifications={data.preferences.notifications}
+              onNotifications={(settings) =>
+                savePreference("notifications", settings)
+              }
               user={user}
-              syncStatus={syncStatus}
+              workoutDays={data.preferences.workoutDays}
+              onWorkoutDays={(days) => savePreference("workoutDays", days)}
             />
           </div>
         )}
       </div>
 
-      {tab !== "session" && (
-        <div
-          style={{
-            position: "fixed",
-            bottom: 0,
-            left: "50%",
-            transform: "translateX(-50%)",
-            width: "100%",
-            maxWidth: "480px",
-            background: T.header,
-            borderTop: `1px solid ${T.divider}`,
-            display: "flex",
-            zIndex: 20,
-            paddingBottom: "env(safe-area-inset-bottom)",
-          }}
-        >
-          {[
-            { id: "home", label: "Treinos", icon: "🏠" },
-            { id: "friends", label: "Amigos", icon: "👯", badge: pendingCount },
-            { id: "plans", label: "Fichas", icon: "📋" },
-            { id: "metrics", label: "Métricas", icon: "📊" },
-            { id: "profile", label: "Perfil", icon: "👤" },
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setTab(item.id)}
-              style={{
-                flex: 1,
-                padding: "14px 0 18px",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "4px",
-              }}
-            >
-              <div style={{ position: "relative", display: "inline-block" }}>
-                <span style={{ fontSize: "20px" }}>{item.icon}</span>
-
-                {item.badge > 0 && (
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: "-4px",
-                      right: "-8px",
-                      background: T.danger,
-                      color: "#fff",
-                      fontSize: "9px",
-                      fontWeight: 800,
-                      padding: "1px 5px",
-                      borderRadius: "10px",
-                      fontFamily: "'DM Sans',sans-serif",
-                    }}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-
-              <span
-                style={{
-                  color: tab === item.id ? T.accent : T.textMuted,
-                  fontSize: "10px",
-                  fontWeight: tab === item.id ? 800 : 500,
-                  fontFamily: "'DM Sans',sans-serif",
-                  letterSpacing: "0.5px",
-                }}
-              >
-                {item.label}
-              </span>
-
-              {tab === item.id && (
-                <div
-                  style={{
-                    width: "20px",
-                    height: "2px",
-                    background: T.accent,
-                    borderRadius: "1px",
-                  }}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-            )}
-
+      {tab !== "session" && <Navigation tab={tab} select={setTab} />}
       {confirmDeleteSessionId && (
         <div
           onClick={() => setConfirmDeleteSessionId(null)}
@@ -1290,7 +744,7 @@ return () => {
                 background: T.danger,
                 border: "none",
                 borderRadius: "14px",
-                color: "#fff",
+                color: T.dangerText,
                 fontWeight: 800,
                 fontSize: "13px",
                 padding: "14px",

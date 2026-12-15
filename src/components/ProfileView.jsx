@@ -1,5 +1,20 @@
+import { DEFAULT_WORKOUT_DAYS } from "../lib/storage";
+import {
+  Bell,
+  CalendarDays,
+  Moon,
+  Download,
+  Headphones,
+  LockKeyhole,
+  LogOut,
+  ChevronRight,
+} from "lucide-react";
 import { useState } from "react";
-import { supabase } from "../lib/supabase";
+import {
+  supabase,
+  requestPasswordReset,
+  recoveryCodesEnabled,
+} from "../lib/supabase";
 import { getLevel, getNextLevel, getLevelPct } from "../lib/gamification";
 import NotificationSettings from "./profile/NotificationSettings";
 
@@ -8,8 +23,16 @@ export default function ProfileView({
   sessions,
   theme,
   onLogout,
+  onRecover,
+  accountLabel,
+  onDisconnect,
+  notifications,
+  onNotifications,
   user,
-  syncStatus,
+  appearance,
+  onAppearance,
+  workoutDays = DEFAULT_WORKOUT_DAYS,
+  onWorkoutDays,
 }) {
   const T = theme;
 
@@ -23,12 +46,11 @@ export default function ProfileView({
   const level = getLevel(totalDone);
   const nextLevel = getNextLevel(totalDone);
   const levelPct = getLevelPct(totalDone);
-
   const totalHours = Math.floor(
     doneSessions
       .filter((s) => s.startedAt && s.finishedAt)
       .reduce((acc, s) => acc + (s.finishedAt - s.startedAt), 0) /
-      (1000 * 60 * 60)
+      (1000 * 60 * 60),
   );
 
   const displayName =
@@ -43,9 +65,7 @@ export default function ProfileView({
           rows.push({
             date: session.date?.slice(0, 10),
             status: session.status,
-            group: (session.lower || []).includes(exercise)
-              ? "lower"
-              : "upper",
+            group: (session.lower || []).includes(exercise) ? "lower" : "upper",
             machine: exercise.machine || "",
             weight: exercise.weight || "",
             series: exercise.series || "",
@@ -53,7 +73,7 @@ export default function ProfileView({
             rp: exercise.rp || "",
             manual: session.manual ? "yes" : "no",
           });
-        }
+        },
       );
     });
 
@@ -74,7 +94,7 @@ export default function ProfileView({
       ...rows.map((row) =>
         header
           .map((h) => `"${String(row[h] ?? "").replaceAll('"', '""')}"`)
-          .join(",")
+          .join(","),
       ),
     ].join("\n");
 
@@ -93,23 +113,16 @@ export default function ProfileView({
   };
 
   const changePassword = async () => {
-    if (!profile?.email) {
-      alert("Email não encontrado.");
-      return;
-    }
-
-    const { error } = await supabase.auth.resetPasswordForEmail(
-      profile.email,
-      {
-        redirectTo: "https://pumpi-two.vercel.app/confirmed.html",
-      }
-    );
+    if (!user?.email) return;
+    if (recoveryCodesEnabled) return onRecover(user.email);
+    const { error } = await requestPasswordReset(user.email);
 
     if (error) alert("Erro: " + error.message);
     else alert("Email para mudar senha enviado 🍑");
   };
 
   const sendFeedback = async () => {
+    if (!user) return;
     if (!feedbackText.trim()) {
       alert("Escreva sua mensagem primeiro.");
       return;
@@ -135,370 +148,184 @@ export default function ProfileView({
     alert("Mensagem enviada! 🍑");
   };
 
-  const Card = ({ children, style = {} }) => (
-    <div
-      style={{
-        background: T.bgCard,
-        border: `1px solid ${T.bgCardBorder}`,
-        borderRadius: "18px",
-        padding: "18px",
-        marginBottom: "12px",
-        ...style,
-      }}
-    >
-      {children}
-    </div>
-  );
-
-  const SectionLabel = ({ children }) => (
-    <p
-      style={{
-        color: T.textMuted,
-        fontSize: "10px",
-        fontWeight: 800,
-        letterSpacing: "2px",
-        textTransform: "uppercase",
-        fontFamily: "'DM Sans',sans-serif",
-        margin: "0 0 12px",
-      }}
-    >
-      {children}
-    </p>
-  );
-
+  const [panel, setPanel] = useState("");
+  const toggle = (key) => setPanel(panel === key ? "" : key);
   return (
-    <div>
-      <Card>
-        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+    <>
+      <section className="line identity">
+        <svg width="88" height="88" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="50" fill="#f2dcc2" />
+          <path
+            d="M51 32C7 12 2 70 48 86Q56 88 73 74C103 40 73 20 51 32"
+            fill="#de885f"
+          />
+          <path
+            d="M49 31Q58 3 83 16Q70 34 49 31M49 31Q30 32 26 8Q46 11 49 31"
+            fill="#697036"
+          />
+          <path d="M50 33Q68 55 49 80Q59 55 50 33" fill="#a54530" />
+        </svg>
+        <div className="copy">
+          <h2>{user ? displayName : "Neste dispositivo"}</h2>
+          <b style={{ color: T.green }}>{level.label}</b>
           <div
+            className="ratio"
             style={{
-              width: "52px",
-              height: "52px",
-              background: `${T.accent}18`,
-              border: `1px solid ${T.accent}25`,
-              borderRadius: "18px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "24px",
+              "--ratio": levelPct + "%",
+              "--olive": T.accent,
+              "--accent": T.bgCardBorder,
             }}
-          >
-            🍑
+          />
+          <small>
+            {totalDone} treinos · Próximo: {nextLevel.label}
+          </small>
+          <small>{totalHours} h de treino</small>
+        </div>
+      </section>
+      <section className="sheet">
+        <button
+          className="line"
+          onClick={() => toggle("notifications")}
+          aria-expanded={panel === "notifications"}
+        >
+          <Bell />
+          Lembretes <small>{notifications?.hour}</small>
+          <ChevronRight />
+        </button>
+        {panel === "notifications" && (
+          <NotificationSettings
+            theme={T}
+            settings={notifications}
+            onChange={onNotifications}
+          />
+        )}
+        <button
+          className="line"
+          onClick={() => toggle("days")}
+          aria-expanded={panel === "days"}
+        >
+          <CalendarDays />
+          Dias de treino
+          <ChevronRight />
+        </button>
+        {panel === "days" && (
+          <div className="segments" aria-label="Dias da meta semanal">
+            {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((name,i)=>{
+              const day = (i+1)%7;
+              const selected = workoutDays.includes(day);
+              return <button key={day} aria-pressed={selected}
+                disabled={selected && workoutDays.length===1}
+                onClick={()=>onWorkoutDays(selected ? workoutDays.filter(d=>d!==day) : [...workoutDays,day].sort())}>
+                {name}
+              </button>;
+            })}
           </div>
-
-          <div style={{ minWidth: 0 }}>
-            <p
+        )}
+        <label className="line">
+          <Moon />
+          Aparência
+          <select
+            aria-label="Aparência"
+            value={appearance}
+            onChange={(e) => onAppearance(e.target.value)}
+          >
+            <option value="auto">Automática</option>
+            <option value="dia">Dia</option>
+            <option value="noite">Noite</option>
+          </select>
+        </label>
+        <button className="line" onClick={downloadCSV}>
+          <Download />
+          Exportar CSV
+          <ChevronRight />
+        </button>
+        <button
+          className="line"
+          onClick={() => toggle("support")}
+          aria-expanded={panel === "support"}
+        >
+          <Headphones />
+          Suporte
+          <ChevronRight />
+        </button>
+        {panel === "support" && (
+          <div style={{ padding: 16 }}>
+            {!user && <p>Entre na conta para enviar sugestões.</p>}
+            <select
+              value={feedbackType}
+              onChange={(e) => setFeedbackType(e.target.value)}
               style={{
+                width: "100%",
+                padding: "12px",
+                borderRadius: "12px",
+                border: `1px solid ${T.inputBorder}`,
+                background: T.inputBg,
                 color: T.text,
-                fontSize: "18px",
-                fontWeight: 800,
-                margin: 0,
+                marginBottom: "10px",
                 fontFamily: "'DM Sans',sans-serif",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
+                outline: "none",
               }}
             >
-              @{displayName}
-            </p>
+              <option value="suggestion">Sugestão</option>
+              <option value="support">Suporte / problema</option>
+            </select>
 
-            <p
+            <textarea
+              value={feedbackText}
+              onChange={(e) => setFeedbackText(e.target.value)}
+              placeholder="Escreva aqui..."
+              rows={4}
               style={{
-                color: T.textMuted,
-                fontSize: "12px",
-                margin: "3px 0 0",
+                width: "100%",
+                padding: "12px",
+                borderRadius: "12px",
+                border: `1px solid ${T.inputBorder}`,
+                background: T.inputBg,
+                color: T.text,
+                resize: "none",
+                marginBottom: "10px",
                 fontFamily: "'DM Sans',sans-serif",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {profile?.email || user?.email}
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      <div
-        style={{
-          background: `linear-gradient(135deg, ${T.accent} 0%, ${
-            T.peach || "#FF9E80"
-          } 100%)`,
-          borderRadius: "20px",
-          padding: "20px",
-          marginBottom: "12px",
-          boxShadow: `0 10px 26px ${T.accent}25`,
-        }}
-      >
-        <p
-          style={{
-            color: "rgba(255,255,255,0.72)",
-            fontSize: "10px",
-            fontWeight: 800,
-            letterSpacing: "2px",
-            textTransform: "uppercase",
-            fontFamily: "'DM Sans',sans-serif",
-            margin: "0 0 5px",
-          }}
-        >
-          Nível atual
-        </p>
-
-        <p
-          style={{
-            color: "#fff",
-            fontSize: "24px",
-            fontWeight: 800,
-            margin: "0 0 4px",
-            fontFamily: "'DM Sans',sans-serif",
-            letterSpacing: "-0.5px",
-          }}
-        >
-          {level.label}
-        </p>
-
-        <p
-          style={{
-            color: "rgba(255,255,255,0.72)",
-            fontSize: "12px",
-            margin: "0 0 16px",
-            fontFamily: "'DM Sans',sans-serif",
-          }}
-        >
-          {level.desc}
-        </p>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
-            gap: "10px",
-            marginBottom: "16px",
-          }}
-        >
-          {[
-            { val: totalDone, label: "treinos" },
-            { val: `${totalHours}h`, label: "treinadas" },
-            { val: sessions.length, label: "registros" },
-          ].map((item, index) => (
-            <div key={index}>
-              <p
-                style={{
-                  color: "#fff",
-                  fontSize: "19px",
-                  fontWeight: 800,
-                  margin: 0,
-                  fontFamily: "'DM Mono',monospace",
-                }}
-              >
-                {item.val}
-              </p>
-
-              <p
-                style={{
-                  color: "rgba(255,255,255,0.65)",
-                  fontSize: "10px",
-                  margin: 0,
-                  fontFamily: "'DM Sans',sans-serif",
-                }}
-              >
-                {item.label}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <div>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              marginBottom: "7px",
-              gap: "8px",
-            }}
-          >
-            <span
-              style={{
-                color: "rgba(255,255,255,0.72)",
-                fontSize: "11px",
-                fontFamily: "'DM Sans',sans-serif",
-              }}
-            >
-              {totalDone} treinos
-            </span>
-
-            <span
-              style={{
-                color: "rgba(255,255,255,0.72)",
-                fontSize: "11px",
-                fontFamily: "'DM Sans',sans-serif",
-                textAlign: "right",
-              }}
-            >
-              Próximo: {nextLevel.label}
-            </span>
-          </div>
-
-          <div
-            style={{
-              height: "5px",
-              background: "rgba(255,255,255,0.22)",
-              borderRadius: "99px",
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                height: "100%",
-                width: `${levelPct}%`,
-                background: "rgba(255,255,255,0.9)",
-                borderRadius: "99px",
-                transition: "width .6s ease",
+                outline: "none",
               }}
             />
+
+            <button
+              onClick={sendFeedback}
+              disabled={!user || sendingFeedback}
+              style={{
+                width: "100%",
+                padding: "13px",
+                borderRadius: "12px",
+                border: "none",
+                background: T.accent,
+                color: T.accentText,
+                fontWeight: 800,
+                cursor: "pointer",
+                fontFamily: "'DM Sans',sans-serif",
+              }}
+            >
+              {sendingFeedback ? "Enviando..." : "Enviar mensagem"}
+            </button>
           </div>
-        </div>
-      </div>
-
-      {syncStatus && (
-        <Card>
-          <SectionLabel>Sincronização</SectionLabel>
-
-          <p
-            style={{
-              color:
-                syncStatus === "saved"
-                  ? T.green
-                  : syncStatus === "error"
-                  ? T.danger
-                  : T.accent,
-              fontWeight: 800,
-              margin: 0,
-              fontFamily: "'DM Sans',sans-serif",
-              fontSize: "13px",
-            }}
-          >
-            {syncStatus === "saving" && "Salvando..."}
-            {syncStatus === "saved" && "Tudo sincronizado"}
-            {syncStatus === "error" && "Erro ao sincronizar"}
-          </p>
-        </Card>
-      )}
-
-      <NotificationSettings theme={T} />
-
-      <Card>
-        <SectionLabel>Suporte e sugestões</SectionLabel>
-
-        <select
-          value={feedbackType}
-          onChange={(e) => setFeedbackType(e.target.value)}
-          style={{
-            width: "100%",
-            padding: "12px",
-            borderRadius: "12px",
-            border: `1px solid ${T.inputBorder}`,
-            background: T.inputBg,
-            color: T.text,
-            marginBottom: "10px",
-            fontFamily: "'DM Sans',sans-serif",
-            outline: "none",
-          }}
-        >
-          <option value="suggestion">Sugestão</option>
-          <option value="support">Suporte / problema</option>
-        </select>
-
-        <textarea
-          value={feedbackText}
-          onChange={(e) => setFeedbackText(e.target.value)}
-          placeholder="Escreva aqui..."
-          rows={4}
-          style={{
-            width: "100%",
-            padding: "12px",
-            borderRadius: "12px",
-            border: `1px solid ${T.inputBorder}`,
-            background: T.inputBg,
-            color: T.text,
-            resize: "none",
-            marginBottom: "10px",
-            fontFamily: "'DM Sans',sans-serif",
-            outline: "none",
-          }}
-        />
-
-        <button
-          onClick={sendFeedback}
-          disabled={sendingFeedback}
-          style={{
-            width: "100%",
-            padding: "13px",
-            borderRadius: "12px",
-            border: "none",
-            background: T.accent,
-            color: T.accentText,
-            fontWeight: 800,
-            cursor: "pointer",
-            fontFamily: "'DM Sans',sans-serif",
-          }}
-        >
-          {sendingFeedback ? "Enviando..." : "Enviar mensagem"}
+        )}
+        <button className="line" onClick={changePassword} disabled={!user}>
+          <LockKeyhole />
+          Mudar senha
+          <ChevronRight />
         </button>
-      </Card>
-
-      <button
-        onClick={downloadCSV}
-        style={{
-          width: "100%",
-          padding: "14px",
-          borderRadius: "14px",
-          border: "none",
-          background: T.accent,
-          color: T.accentText,
-          fontWeight: 800,
-          marginBottom: "10px",
-          cursor: "pointer",
-          fontFamily: "'DM Sans',sans-serif",
-        }}
-      >
-        Baixar treinos em CSV
-      </button>
-
-      <button
-        onClick={changePassword}
-        style={{
-          width: "100%",
-          padding: "14px",
-          borderRadius: "14px",
-          border: `1px solid ${T.bgCardBorder}`,
-          background: T.bgCard,
-          color: T.text,
-          marginBottom: "10px",
-          cursor: "pointer",
-          fontFamily: "'DM Sans',sans-serif",
-          fontWeight: 700,
-        }}
-      >
-        Mudar senha
-      </button>
-
-      <button
-        onClick={onLogout}
-        style={{
-          width: "100%",
-          padding: "14px",
-          borderRadius: "14px",
-          border: "none",
-          background: T.danger,
-          color: "#fff",
-          cursor: "pointer",
-          fontFamily: "'DM Sans',sans-serif",
-          fontWeight: 800,
-        }}
-      >
-        Sair
-      </button>
-    </div>
+      </section>
+      <div className="sheet">
+        <button className="line" onClick={onLogout}>
+          <LogOut />
+          {accountLabel}
+        </button>
+        {onDisconnect && (
+          <button className="line" onClick={onDisconnect}>
+            <LogOut />
+            Sair
+          </button>
+        )}
+      </div>
+    </>
   );
 }
