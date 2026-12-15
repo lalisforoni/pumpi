@@ -3,6 +3,7 @@ import { calcDuration } from "../lib/utils";
 import AddMachineModal from "./AddMachineModal";
 import ExerciseRow from "./ExerciseRow";
 import HistoryModal from "./HistoryModal";
+import RestTimer from "./RestTimer";
 import useTimer from "../hooks/useTimer";
 
 export default function SessionView({
@@ -211,6 +212,7 @@ export default function SessionView({
               </p>
 
               <p
+                data-testid="session-time"
                 style={{
                   color: T.text,
                   fontSize: session.status === "active" ? "25px" : "20px",
@@ -281,6 +283,8 @@ export default function SessionView({
           </div>
         </div>
       </div>
+
+      {isActive && <RestTimer key={session.id} />}
 
       {isTemplateSession && totalTemplateExercises > 0 && (
         <div

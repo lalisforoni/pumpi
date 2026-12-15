@@ -25,4 +25,4 @@
 - Exiba volume acumulado com a mesma fórmula já usada no aplicativo (carga × séries). A curva mostra os últimos oito registros. Não exiba metas, tendências ou placares fictícios.
 - Valide a navegação, os recordes, a seleção de ficha e a persistência do tema em e2e/essential.spec.js. CAPTURE pode indicar uma pasta para capturas de teste sem dados reais.
 - O pêssego 🍑 é o logo permanente do Pumpi. Mantenha-o ao lado do nome nas cinco abas.
-- O cronômetro de descanso fica no cabeçalho de sessões ativas, livres ou por ficha. Ele usa o horário de término e não altera o tempo total, os dados da sessão nem a fila.
+- O cronômetro de descanso fica logo abaixo do tempo total de sessões ativas, livres ou por ficha. Ele usa o horário de término e não altera o tempo total, os dados da sessão nem a fila.

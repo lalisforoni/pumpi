@@ -126,6 +126,9 @@ test("descanso offline pausa, retoma, para no zero e permite repetir", async ({ 
   const seconds = page.getByLabel("Segundos", { exact: true });
   const play = page.getByLabel("Iniciar descanso");
   const timer = page.getByRole("timer");
+  const elapsed = await page.getByTestId("session-time").boundingBox();
+  const rest = await page.getByRole("region", { name: "Cronômetro de descanso" }).boundingBox();
+  expect(rest.y).toBeGreaterThanOrEqual(elapsed.y + elapsed.height);
   await minutes.selectOption("0");
   await expect(play).toBeDisabled();
   await minutes.selectOption("1");
