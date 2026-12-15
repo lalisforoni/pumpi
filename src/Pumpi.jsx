@@ -1106,6 +1106,8 @@ return () => {
         {tab === "plans" && (
           <div style={{ paddingBottom: "100px" }}>
             <WorkoutPlansView
+              key={user.id}
+              userId={user.id}
               theme={T}
               sessions={data.sessions}
               onStartFromPlan={startSessionFromPlan}
