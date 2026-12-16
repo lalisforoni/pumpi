@@ -72,6 +72,25 @@ function draw(canvas, session, mode, image) {
     ctx.shadowColor = "#21140d88";
     ctx.shadowBlur = 14;
   }
+  if (mode === "Transparente") {
+    // Keep the upper part clear for the photo or video beneath the PNG.
+    ctx.textAlign = "center";
+    ctx.shadowColor = "#0009";
+    ctx.shadowOffsetY = 3;
+    const stats = [
+      ["Exercícios", exercises.length],
+      ["Volume", calcWorkoutVolume(session).toLocaleString("pt-BR") + " kg"],
+      ["Tempo", duration || "—"],
+    ];
+    stats.forEach(([label, value], index) => {
+      const y = 1020 + index * 161;
+      text(label, w / 2, y, 37, "#fff");
+      text(value, w / 2, y + 81, 78, "#fff", 820);
+    });
+    text("🍑 pumpi", w / 2, 1555, 62, "#fff");
+    ctx.restore();
+    return;
+  }
   text("🍑 pumpi", 80, 340, 76);
   text(
     new Date(session.date)
@@ -107,7 +126,7 @@ function draw(canvas, session, mode, image) {
 export default function Story({ session }) {
   const canvas = useRef();
   const [open, show] = useState(false),
-    [mode, select] = useState("Creme"),
+    [mode, select] = useState("Transparente"),
     [photo, setPhoto] = useState(null),
     [file, setFile] = useState(null),
     [error, warn] = useState("");
@@ -144,14 +163,14 @@ export default function Story({ session }) {
           onClick={() => {
             show(false);
             setPhoto(null);
-            select("Creme");
+            select("Transparente");
           }}
         >
           Voltar
         </button>
       </div>
       <div className="segments" style={{ margin: 0 }}>
-        {["Creme", "Foto", "Transparente"].map((m) => (
+        {["Transparente", "Creme", "Foto"].map((m) => (
           <button key={m} aria-pressed={m === mode} onClick={() => select(m)}>
             {m}
           </button>
@@ -183,9 +202,14 @@ export default function Story({ session }) {
           maxWidth: "240px",
           margin: "auto",
           borderRadius: 14,
-          background: "#49372e",
+          background: mode === "Transparente"
+            ? "repeating-conic-gradient(#444 0 25%, #555 0 50%) 0 0 / 24px 24px"
+            : "#49372e",
         }}
       />
+      {mode === "Transparente" && (
+        <small>O quadriculado só aparece na prévia. Adicione o PNG sobre uma foto ou vídeo no Story.</small>
+      )}
       {error && <small role="alert">{error}</small>}
       <button
         disabled={!file}

@@ -49,28 +49,40 @@ test("ficha do personal, série, aquecimento, máquina ocupada e Story offline",
     .fill("Flexão");
   await page.getByRole("button", { name: "+", exact: true }).click();
   await expect(page.getByText("Hoje no lugar de Supino")).toBeVisible();
+  await page.clock.setFixedTime(new Date(Date.now() + 42 * 60000));
   await page.getByText("Finalizar treino").click();
   await page.getByText("Criar Story").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByText("Compartilhar ou baixar PNG")).toBeEnabled();
-  if (process.env.CAPTURE)
-    await (
-      await import("node:fs/promises")
-    ).writeFile(
-      process.env.CAPTURE + "/Story.png",
-      Buffer.from(
-        await page
-          .locator("canvas")
-          .last()
-          .evaluate((c) => c.toDataURL().split(",")[1]),
-        "base64",
-      ),
-    );
-  await page.getByText("Transparente").click();
-  await expect(page.getByText("Compartilhar ou baixar PNG")).toBeEnabled();
+  const transparent = page.getByRole("button", { name: "Transparente" });
+  await expect(transparent).toHaveAttribute("aria-pressed", "true");
+  await page.getByText("Creme", { exact: true }).click();
+  await transparent.click();
   const output = page.waitForEvent("download");
   await page.getByText("Compartilhar ou baixar PNG").click();
-  expect((await output).suggestedFilename()).toBe("pumpi-story.png");
+  const storyDownload = await output;
+  expect(storyDownload.suggestedFilename()).toBe("pumpi-story.png");
+  const { readFile } = await import("node:fs/promises");
+  const png = await readFile(await storyDownload.path());
+  const pixels = await page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + base64;
+    await image.decode();
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, image.width, image.height);
+    let visible = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] === 0) continue;
+      const y = Math.floor(i / 4 / image.width);
+      if (y < 900 || y > 1650) throw Error("Fundo inesperado no PNG");
+      if (data[i] === 255) visible++;
+    }
+    return visible;
+  }, png.toString("base64"));
+  expect(pixels).toBeGreaterThan(1000);
+  if (process.env.CAPTURE)
+    await storyDownload.saveAs(process.env.CAPTURE + "/Story.png");
   await page.reload();
   await page.getByText("Minha ficha").click();
   await expect(page.getByLabel("Série 2 carga").first()).toHaveValue("45");

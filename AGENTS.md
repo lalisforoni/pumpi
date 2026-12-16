@@ -32,3 +32,4 @@
 - Para exercícios com `sets`, some a carga de cada série efetiva concluída. Exclua aquecimentos e exercícios pulados. Preserve a fórmula anterior para registros sem `sets`. Alterações por máquina ocupada afetam só a sessão.
 - O arquivo compartilhado contém somente a prescrição. Exija revisão antes de criar outra ficha e mantenha OCR e leitura do PDF no aparelho. A memória da máquina pertence ao espaço local.
 - Clubes dependem da migração opcional documentada em [Validação e ativação](docs/pumpi-21.md). Preserve o isolamento dos treinos, a verificação de participação na função e o limite diário por pessoa e clube. Não aplique SQL na revisão.
+- O Story abre em Transparente e mantém o fundo vazio no PNG. O quadriculado é apenas CSS da prévia. Valide os pixels do arquivo baixado em e2e/training.spec.js.
