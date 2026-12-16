@@ -1,0 +1,159 @@
+.set-card,
+.pump-panel {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.set-card button,
+.pump-panel button,
+.feature-btn {
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 5px;
+}
+.set-card .spread button {
+  width: 42px;
+}
+.set-fields {
+  display: contents;
+}
+.set-table {
+  display: grid;
+  grid-template-columns: 36px minmax(38px, 1fr) minmax(42px, 1fr) minmax(
+      40px,
+      1fr
+    ) 35px;
+  align-items: center;
+  gap: 6px 4px;
+  text-align: center;
+  margin: 6px 0;
+}
+.set-table small {
+  font-size: 11px;
+}
+.set-card input,
+.pump-panel :is(input:not([type="checkbox"]), textarea, select),
+.set-card textarea {
+  font: inherit;
+  font-size: 16px;
+  background: var(--base);
+  color: var(--ink);
+  width: 100%;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  padding: 9px 4px;
+  min-width: 0;
+}
+.set-card input {
+  text-align: center;
+}
+.set-card .kind,
+.set-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--tint);
+}
+.set-check[aria-pressed="true"] {
+  background: var(--olive);
+  color: var(--card);
+}
+.set-fields[data-done="true"] input {
+  background: var(--tint);
+}
+.set-rp {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.set-rp input {
+  width: 70px;
+}
+.set-menu,
+.set-actions,
+.pump-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.set-menu {
+  border-block: 1px solid var(--edge);
+  margin-bottom: 8px;
+}
+.set-actions {
+  justify-content: space-between;
+}
+.see-history,
+.feature-btn {
+  width: 100%;
+  border-top: 1px solid var(--edge);
+}
+.pump-panel {
+  display: grid;
+  gap: 10px;
+}
+.pump-panel .primary {
+  color: var(--contrast);
+  background: var(--accent);
+}
+.pump-panel label {
+  display: grid;
+  gap: 5px;
+}
+.pump-panel textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+.pump-panel input[type="file"] {
+  font-size: 12px !important;
+}
+.pump-panel .spread {
+  gap: 6px;
+}
+.pump-panel .spread button {
+  min-width: 32px;
+}
+.pump-panel img {
+  max-width: 100%;
+  border-radius: 12px;
+}
+.pump-panel select {
+  max-width: 100%;
+}
+.pump-panel .segments button[aria-pressed="true"] {
+  color: var(--contrast);
+}
+.pump-panel progress {
+  width: 100%;
+  accent-color: var(--olive);
+}
+.pump-panel summary {
+  padding: 10px 0;
+  color: var(--accent);
+  font-weight: bold;
+  cursor: pointer;
+}
+.set-card .kind {
+  white-space: nowrap;
+  padding: 0;
+}
+
+.set-card .set-check[aria-pressed="false"] {
+  border: 1px solid var(--edge);
+  background: transparent;
+}
+.set-card .set-check[aria-pressed="true"] {
+  background: var(--olive);
+  color: var(--card);
+}

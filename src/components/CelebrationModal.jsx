@@ -1,3 +1,4 @@
+import Story from "./Story";
 import { useState } from "react";
 import { calcDuration, calcMinutes } from "../lib/utils";
 import { calcWorkoutVolume } from "../lib/gamification";
@@ -32,7 +33,7 @@ export default function CelebrationModal({ theme, session, onClose }) {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
-          maxWidth: "340px",
+          maxWidth: "370px", maxHeight:"90dvh",overflowY:"auto",
           background: T.modalBg,
           border: `1px solid ${T.bgCardBorder}`,
           borderRadius: "28px",
@@ -192,6 +193,7 @@ export default function CelebrationModal({ theme, session, onClose }) {
           </div>
         </div>
 
+        <Story session={session}/>
         <button
           onClick={onClose}
           style={{

@@ -314,3 +314,38 @@ test("Amigos no Essencial mostra pedidos, comparação e batalha", async ({page,
   await page.getByRole("button",{name:"Batalhas",exact:true}).click();
   await expect(page.getByText("Treinos concluídos",{exact:false})).toBeVisible();
 });
+
+test("participa de um clube, publica check-in sem foto e vê a meta",async({page,context})=>{
+  await page.setViewportSize({width:375,height:812});
+  let joined=false,checked=false;
+  await context.route(authHost+"/**",async route=>{
+    const request=route.request(),path=new URL(request.url()).pathname;
+    if(request.method()==="OPTIONS")return route.fulfill({status:204,headers});
+    if(path==="/auth/v1/token")return route.fulfill({json:session("a"),headers});
+    if(path==="/rest/v1/rpc/pumpi_club"){
+      const {action,args}=request.postDataJSON();
+      if(action==="list")return route.fulfill({json:[],headers});
+      if(action==="join")joined=args.code==="teste"&&args.nickname==="Lia";
+      if(action==="checkin")checked=joined&&args.club==="c1"&&args.photo===null;
+      return route.fulfill({headers,json:{
+        id:"c1",title:"Clube do treino",owner:false,today:"2026-12-16",ends:"2027-01-12",points:2,goal:12,
+        members:[{nickname:"Lia",mine:true,week:checked?1:0,total:checked?1:0,month:checked?1:0,target:5,checked},{nickname:"Bia",week:2,total:4,month:4,target:4}],
+        posts:checked?[{id:"p1",nickname:"Lia",day:"2026-12-16",likes:0,mine:true}]:[]
+      }});
+    }
+    return route.fulfill({json:[],headers});
+  });
+  await page.goto("/");
+  await login(page,"a");
+  await page.getByRole("navigation").getByText("Amigos").click();
+  await page.getByRole("button",{name:"Clubes"}).click();
+  await page.getByText("Entrar com código").click();
+  await page.getByLabel("Código de convite").fill("teste");
+  await page.getByLabel("Apelido no ranking").fill("Lia");
+  await page.getByText("Participar").click();
+  await page.getByText("Publicar check-in").click();
+  await expect(page.getByText("Check-in de hoje registrado")).toBeVisible();
+  await expect(page.getByText("Meta do grupo · 10 / 12 pts")).toBeVisible();
+  await expect(page.getByText("Convidar por código")).toHaveCount(0);
+  if(process.env.CAPTURE)await page.screenshot({path:process.env.CAPTURE+"/Clube.png"});
+});
