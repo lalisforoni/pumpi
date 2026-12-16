@@ -51,17 +51,17 @@ test("ficha do personal, série, aquecimento, máquina ocupada e Story offline",
   await expect(page.getByText("Hoje no lugar de Supino")).toBeVisible();
   await page.clock.setFixedTime(new Date(Date.now() + 42 * 60000));
   await page.getByText("Finalizar treino").click();
-  await page.getByText("Criar Story").click();
+  await page.getByRole("button", { name: "Compartilhar", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByText("Compartilhar ou baixar PNG")).toBeEnabled();
+  await expect(page.getByText("Salvar imagem")).toBeEnabled();
   const transparent = page.getByRole("button", { name: "Transparente" });
   await expect(transparent).toHaveAttribute("aria-pressed", "true");
   await page.getByText("Creme", { exact: true }).click();
   await transparent.click();
   const output = page.waitForEvent("download");
-  await page.getByText("Compartilhar ou baixar PNG").click();
+  await page.getByText("Salvar imagem").click();
   const storyDownload = await output;
-  expect(storyDownload.suggestedFilename()).toBe("pumpi-story.png");
+  expect(storyDownload.suggestedFilename()).toBe("pumpi-treino.png");
   const { readFile } = await import("node:fs/promises");
   const png = await readFile(await storyDownload.path());
   const pixels = await page.evaluate(async (base64) => {

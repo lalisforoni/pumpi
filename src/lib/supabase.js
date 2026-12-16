@@ -12,9 +12,18 @@ const url = usePublishedProject ? SUPABASE_URL : configuredUrl;
 const key = usePublishedProject ? SUPABASE_KEY : configuredKey;
 const storageKey = "pumpi_auth";
 
+const providers = ["google", "apple"];
+const pendingKey = "pumpi-oauth";
+const callback = new URL(location.href);
+const fragment = new URLSearchParams(location.hash.slice(1));
+const returning = !callback.searchParams.has("recovery") && fragment.get("type") !== "recovery" &&
+  (callback.searchParams.has("oauth") ||
+    ((callback.searchParams.has("code") || callback.searchParams.has("error") || fragment.has("error")) &&
+      providers.includes(sessionStorage.getItem(pendingKey))));
+
 export const plansSyncEnabled = url === SUPABASE_URL || import.meta.env.VITE_PUMPI_PLANS_SYNC === "true";
 export const supabase = url && key ? createClient(url, key, {
-  auth: { storageKey, flowType: "pkce" },
+  auth: { storageKey, flowType: "pkce", detectSessionInUrl: !returning },
   global: {
     fetch: (input, options = {}) => {
       const timeout = AbortSignal.timeout(10000);
@@ -49,3 +58,44 @@ export function createRecoveryClient() {
     },
   }).auth : null;
 }
+
+// Public Auth settings are the source of truth. Never ship provider secrets.
+export async function loginProviders(signal) {
+  if (!supabase || !navigator.onLine) return [];
+  const res = await fetch(url + "/auth/v1/settings", {
+    headers: { apikey: key }, cache: "no-store", signal,
+  });
+  if (!res.ok) return [];
+  const { external } = await res.json();
+  return providers.filter(provider => external?.[provider] === true);
+}
+
+export async function startOAuth(provider) {
+  if (!providers.includes(provider) || !navigator.onLine) throw Error();
+  const redirect = new URL(import.meta.env.BASE_URL, location.origin);
+  redirect.searchParams.set("oauth", provider);
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider, options: { redirectTo: redirect.href, skipBrowserRedirect: true },
+  });
+  if (error || !data.url) throw Error();
+  sessionStorage.setItem(pendingKey, provider);
+  location.assign(data.url);
+}
+
+async function finishOAuth() {
+  try {
+    const provider = sessionStorage.getItem(pendingKey);
+    sessionStorage.removeItem(pendingKey);
+    history.replaceState(history.state, "", callback.pathname);
+    const code = callback.searchParams.get("code");
+    if (!providers.includes(provider) || !code || callback.searchParams.has("error") ||
+        fragment.has("error") || (callback.searchParams.get("oauth") || provider) !== provider)
+      return null;
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    return error ? null : data.session?.user;
+  } catch {
+    return null;
+  }
+}
+
+export const oauthResult = returning ? finishOAuth() : null;

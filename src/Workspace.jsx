@@ -3,7 +3,7 @@ import Pumpi from "./Pumpi";
 import LoginScreen from "./components/LoginScreen";
 import { createIndexedDatabase } from "./lib/localDatabase";
 import { ACCOUNT_SELECTION, DEVICE_SCOPE, createWorkoutStore, preserveLegacy } from "./lib/storage";
-import { forgetLocalAuth, supabase } from "./lib/supabase";
+import { forgetLocalAuth, supabase, oauthResult } from "./lib/supabase";
 import { getTimeTheme } from "./lib/themes";
 
 const selectionChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("pumpi-selection") : null;
@@ -26,7 +26,8 @@ export default function Workspace() {
   const [theme, setTheme] = useState(getTimeTheme);
   const [selection, setSelection] = useState(undefined);
   const [user, setUser] = useState(null);
-  const [showLogin, setShowLogin] = useState(false);
+  const [showLogin, setShowLogin] = useState(Boolean(oauthResult));
+  const [oauthFailed, setOauthFailed] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState(null);
   const [recovery, setRecovery] = useState(recoveryLink ? recoveryReady ? "ready" : "waiting" : null);
   const [signingOut, setSigningOut] = useState(false);
@@ -75,7 +76,13 @@ export default function Workspace() {
       try {
         await preserveLegacy(database, localStorage);
         const saved = await database.read(ACCOUNT_SELECTION);
-        if (alive) setSelection(saved ?? null);
+        const account = await oauthResult;
+        if (!alive) return;
+        if (account) await handleLogin(account);
+        else {
+          setOauthFailed(Boolean(oauthResult));
+          setSelection(saved ?? null);
+        }
       } catch {
         if (alive) setError(true);
       }
@@ -105,7 +112,7 @@ export default function Workspace() {
 
       if (selection?.scope === session.user.id) setUser(session.user);
       else setUser(null);
-      if (event === "INITIAL_SESSION" && selection === null) {
+      if (event === "INITIAL_SESSION" && selection === null && !oauthResult) {
         handleLogin(session.user);
       }
     });
@@ -118,6 +125,7 @@ export default function Workspace() {
   async function handleLogin(account) {
     try {
       await select(account.id);
+      setOauthFailed(false);
       setUser(account);
       const username = account.user_metadata?.username;
       if (username) {
@@ -164,6 +172,7 @@ export default function Workspace() {
       <LoginScreen
         theme={theme}
         onLogin={handleLogin}
+        oauthFailed={oauthFailed}
         signingOut={signingOut}
         onOffline={useDevice}
         onCancel={scope ? () => {

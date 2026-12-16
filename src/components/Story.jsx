@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { sendFile } from "../lib/share";
+import { sendFile, downloadFile } from "../lib/share";
 import { calcWorkoutVolume } from "../lib/gamification";
 import { calcDuration } from "../lib/utils";
 
@@ -139,7 +139,7 @@ export default function Story({ session }) {
       const raw = atob(canvas.current.toDataURL("image/png").split(",")[1]);
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      setFile(new File([bytes], "pumpi-story.png", { type: "image/png" }));
+      setFile(new File([bytes], "pumpi-treino.png", { type: "image/png" }));
       warn("");
     } catch {
       warn("Não foi possível gerar a imagem. Tente outro fundo.");
@@ -148,17 +148,17 @@ export default function Story({ session }) {
   if (!open)
     return (
       <button className="feature-btn" onClick={() => show(true)}>
-        Criar Story
+        Compartilhar
       </button>
     );
   return (
     <section
       className="pump-panel"
       role="dialog"
-      aria-label="Resumo para Stories"
+      aria-label="Compartilhar treino"
     >
       <div className="spread">
-        <b>Meu Story</b>
+        <b>Resumo do treino</b>
         <button
           onClick={() => {
             show(false);
@@ -178,7 +178,7 @@ export default function Story({ session }) {
       </div>
       {mode === "Foto" && (
         <input
-          aria-label="Foto do Story"
+          aria-label="Foto de fundo"
           type="file"
           accept="image/*"
           onChange={async (e) => {
@@ -208,7 +208,7 @@ export default function Story({ session }) {
         }}
       />
       {mode === "Transparente" && (
-        <small>O quadriculado só aparece na prévia. Adicione o PNG sobre uma foto ou vídeo no Story.</small>
+        <small>O quadriculado só aparece na prévia. Use a imagem sobre qualquer foto ou vídeo.</small>
       )}
       {error && <small role="alert">{error}</small>}
       <button
@@ -216,8 +216,11 @@ export default function Story({ session }) {
         className="primary"
         onClick={() => sendFile(file)}
       >
-        Compartilhar ou baixar PNG
+        {file && navigator.canShare?.({ files: [file] }) ? "Escolher aplicativo" : "Salvar imagem"}
       </button>
+      {file && navigator.canShare?.({ files: [file] }) && (
+        <button className="feature-btn" onClick={() => downloadFile(file)}>Salvar imagem</button>
+      )}
     </section>
   );
 }

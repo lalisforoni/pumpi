@@ -47,3 +47,17 @@ Teste com um endereço autorizado, abra o e-mail em outro aparelho e digite some
 ## Site integrado
 
 Em pumpi-two.vercel.app a aplicação usa a configuração pública original do Pumpi. Prévia Vercel sem URL configurada também acessa o projeto original. Para testes isolados, defina URL e chave de teste na prévia. O projeto original usa sincronização de fichas por padrão e requer as tabelas e funções já instaladas. O modo de recuperação padrão usa links.
+
+## Login com Google e Apple no site
+
+No Supabase original, em Authentication → URL Configuration, mantenha o endereço oficial e as URLs de recuperação. Inclua os retornos exatos abaixo na lista permitida.
+
+- https://pumpi-two.vercel.app/?oauth=google
+- https://pumpi-two.vercel.app/?oauth=apple
+
+Em ambos os provedores, registre o retorno do Supabase como https://nibdvppatasucybzfzet.supabase.co/auth/v1/callback e confirme o valor no painel de Authentication antes de habilitar o provedor.
+
+1. Google Cloud → Google Auth Platform. Configure o público e consentimento, crie um cliente OAuth de aplicativo web com origem https://pumpi-two.vercel.app e o retorno acima. Use os escopos de identidade, e-mail e perfil. Cadastre o ID e o segredo em Supabase → Authentication → Providers → Google. Libere o público correto após testar.
+2. Apple Developer → Certificates, Identifiers & Profiles. Associe um Services ID ao App ID com Sign in with Apple, cadastre o domínio nibdvppatasucybzfzet.supabase.co e o retorno acima. Use uma chave Sign in with Apple para assinar o segredo JWT com Team ID, Key ID e Services ID. Configure o Services ID e JWT no provedor Apple do Supabase. Programe a renovação antes do vencimento, em no máximo seis meses. Mantenha a chave privada fora do repositório, navegador do app e Vercel.
+3. Habilite cada provedor separadamente. Na tela de entrada, confirme retorno no mesmo navegador, cancelamento, reentrada e preservação do histórico com uma conta de teste. Confira o perfil social de usuários novos e a criação de perfil se o projeto exigir username. A Apple pode fornecer um endereço privado e gerar uma conta distinta. Não mova dados por coincidência de e-mail.
+4. Para suspender um provedor, desative-o no Supabase e reabra o login. Garanta antes um método alternativo aos usuários que dependem dele. Os testes locais simulam os serviços externos.
