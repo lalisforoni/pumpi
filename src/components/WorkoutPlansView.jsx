@@ -1,8 +1,9 @@
+import ImportPlan,{SendPlan} from "./ImportPlan";
 import { ExerciseIcon, countLabel } from "./Essential";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import AddMachineModal from "./AddMachineModal";
-import ExerciseRow from "./ExerciseRow";
+import SetRow from "./SetRow";
 
 function PlanCard({ theme: T, children, onClick, style = {} }) {
   return (
@@ -263,7 +264,7 @@ export default function WorkoutPlansView({
               </div>
             ) : (
               (editingPlan[group.key] || []).map((exercise) => (
-                <ExerciseRow
+                <SetRow plan
                   key={exercise.id}
                   exercise={exercise}
                   theme={T}
@@ -272,7 +273,7 @@ export default function WorkoutPlansView({
                     updateExercise(group.key, exercise.id, updatedExercise)
                   }
                   onDelete={() => deleteExercise(group.key, exercise.id)}
-                  onShowHistory={() => {}}
+
                 />
               ))
             )}
@@ -300,6 +301,7 @@ export default function WorkoutPlansView({
         >
           Iniciar treino com esta ficha
         </button>
+        <SendPlan plan={editingPlan}/>
 
         <button
           type="button"
@@ -366,6 +368,7 @@ export default function WorkoutPlansView({
         <Plus />
         Criar nova ficha
       </button>
+      <ImportPlan onCommit={onCommit}/>
     </>
   );
 }

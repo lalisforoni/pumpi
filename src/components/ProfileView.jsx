@@ -62,15 +62,17 @@ export default function ProfileView({
     sessions.forEach((session) => {
       [...(session.lower || []), ...(session.upper || [])].forEach(
         (exercise) => {
-          rows.push({
+          for (const set of exercise.sets?.length ? exercise.sets : [exercise]) rows.push({
             date: session.date?.slice(0, 10),
             status: session.status,
             group: (session.lower || []).includes(exercise) ? "lower" : "upper",
             machine: exercise.machine || "",
-            weight: exercise.weight || "",
-            series: exercise.series || "",
-            reps: exercise.reps || "",
-            rp: exercise.rp || "",
+            weight: set.weight ?? "",
+            series: exercise.sets ? 1 : exercise.series || "",
+            reps: set.reps ?? "",
+            rp: set.rp ?? "",
+            set_type: exercise.sets ? set.warm ? "warmup" : "working" : "",
+            done: exercise.sets ? String(!!set.done) : "",
             manual: session.manual ? "yes" : "no",
           });
         },
@@ -87,13 +89,15 @@ export default function ProfileView({
       "reps",
       "rp",
       "manual",
+      "set_type",
+      "done",
     ];
 
     const csv = [
       header.join(","),
       ...rows.map((row) =>
         header
-          .map((h) => `"${String(row[h] ?? "").replaceAll('"', '""')}"`)
+          .map((h) => `"${String(row[h] ?? "").replace(/^(?=\s*[=+@-])/, "'").replaceAll('"', '""')}"`)
           .join(","),
       ),
     ].join("\n");

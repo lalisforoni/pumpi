@@ -1,3 +1,5 @@
+import Story from "./components/Story";
+import { templateExercise } from "./lib/sets";
 import { Header, Navigation, Home } from "./components/Essential";
 import { day, night } from "./lib/themes";
 import { useState, useEffect, useRef } from "react";
@@ -217,12 +219,7 @@ export default function Pumpi({
     const now = Date.now();
 
     const cloneExercises = (items = []) =>
-      items.map((exercise, index) => ({
-        ...exercise,
-        id: now + index + Math.floor(Math.random() * 1000),
-        completed: false,
-        weightHistory: exercise.weightHistory || [],
-      }));
+      items.map(exercise=>({...exercise,...templateExercise(exercise),weightHistory:exercise.weightHistory||[]}));
 
     const session = {
       id: now,
@@ -557,6 +554,8 @@ export default function Pumpi({
         {tab === "session" && currentSession && (
           <>
             <SessionView
+              memory={data.preferences.machineMemory}
+              onMemory={next=>savePreference("machineMemory",next)}
               session={currentSession}
               onUpdate={updateSession}
               onSave={updateSession}
@@ -588,6 +587,7 @@ export default function Pumpi({
                 </button>
               )}
 
+              {currentSession.status === "done" && !celebration && <Story session={currentSession}/>}
               {currentSession.status === "done" && (
                 <button
                   onClick={() => {

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { calcDuration } from "../lib/utils";
 import AddMachineModal from "./AddMachineModal";
-import ExerciseRow from "./ExerciseRow";
+import SetRow from "./SetRow";
+import { previousExercise, setsOf } from "../lib/sets";
 import HistoryModal from "./HistoryModal";
 import RestTimer from "./RestTimer";
 import useTimer from "../hooks/useTimer";
@@ -12,9 +13,12 @@ export default function SessionView({
   onSave,
   theme,
   data,
+  memory = {},
+  onMemory,
 }) {
   const T = theme;
 
+  const [swap, setSwap] = useState(null);
   const [modal, setModal] = useState(null);
   const [histModal, setHistModal] = useState(null);
   const [editMode, setEditMode] = useState(false);
@@ -31,9 +35,11 @@ export default function SessionView({
     ...(session.upper || []),
   ];
 
-  const totalTemplateExercises = allSessionExercises.length;
+  const totalTemplateExercises = allSessionExercises.filter(
+    (ex) => !ex.skipped,
+  ).length;
   const completedTemplateExercises = allSessionExercises.filter(
-    (exercise) => exercise.completed
+    (exercise) => exercise.completed,
   ).length;
 
   const templateProgress =
@@ -56,7 +62,7 @@ export default function SessionView({
     const lastEntry = allHistory[0];
 
     const newExercise = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       machine: cleanMachine,
       weight: lastEntry?.weight || "",
       rp: lastEntry?.rp || "",
@@ -66,9 +72,32 @@ export default function SessionView({
       weightHistory: [],
     };
 
+    newExercise.sets = setsOf(newExercise);
+    const list = session[group] || [];
+    const next = swap
+      ? list.map((ex) =>
+          ex.id === swap.id
+            ? {
+                ...newExercise,
+                replaced: swap.replaced || swap.machine,
+                sets: setsOf(swap).map((row) => ({
+                  ...row,
+                  weight: "",
+                  rp: "",
+                  done: false,
+                })),
+                weight: "",
+                reps: swap.reps,
+                series: swap.series,
+                rp: "",
+              }
+            : ex,
+        )
+      : [...list, newExercise];
+    setSwap(null);
     onUpdate({
       ...session,
-      [group]: [...(session[group] || []), newExercise],
+      [group]: next,
       updatedAt: Date.now(),
     });
 
@@ -79,26 +108,25 @@ export default function SessionView({
     onUpdate({
       ...session,
       [group]: (session[group] || []).map((exercise) =>
-        exercise.id === id ? { ...exercise, ...updatedExercise } : exercise
+        exercise.id === id ? { ...exercise, ...updatedExercise } : exercise,
       ),
       updatedAt: Date.now(),
     });
   };
 
-  const toggleExerciseCompleted = (group, exercise) => {
-    if (!isTemplateSession || readonly) return;
-
-    updateExercise(group, exercise.id, {
-      completed: !exercise.completed,
-    });
-  };
+  function move(group, id, delta) {
+    const items = [...session[group]];
+    const i = items.findIndex((ex) => ex.id === id);
+    if (i < 0) return;
+    const [item] = items.splice(i, 1);
+    items.splice(Math.max(0, Math.min(items.length, i + delta)), 0, item);
+    onUpdate({ ...session, [group]: items });
+  }
 
   const deleteExercise = (group, id) => {
     onUpdate({
       ...session,
-      [group]: (session[group] || []).filter(
-        (exercise) => exercise.id !== id
-      ),
+      [group]: (session[group] || []).filter((exercise) => exercise.id !== id),
       updatedAt: Date.now(),
     });
   };
@@ -120,7 +148,7 @@ export default function SessionView({
 
   const histExercise = histModal
     ? [...(session.lower || []), ...(session.upper || [])].find(
-        (exercise) => exercise.id === histModal
+        (exercise) => exercise.id === histModal,
       )
     : null;
 
@@ -136,28 +164,28 @@ export default function SessionView({
           border: `${T.green}35`,
         }
       : session.status === "active"
-      ? {
-          eyebrow: isTemplateSession
-            ? session.templateName || "Treino por ficha"
-            : "Treino em andamento",
-          title: timer || "00:00",
-          subtitle: isTemplateSession
-            ? `${completedTemplateExercises}/${totalTemplateExercises} exercícios concluídos`
-            : "Continue. Um exercício por vez.",
-          icon: isTemplateSession ? "📋" : "🔥",
-          color: T.accent,
-          bg: `${T.accent}10`,
-          border: `${T.accent}30`,
-        }
-      : {
-          eyebrow: "Pronto para treinar",
-          title: "Apareça hoje.",
-          subtitle: "Comece simples. O importante é registrar.",
-          icon: "🍑",
-          color: T.accent,
-          bg: T.bgCard,
-          border: T.bgCardBorder,
-        };
+        ? {
+            eyebrow: isTemplateSession
+              ? session.templateName || "Treino por ficha"
+              : "Treino em andamento",
+            title: timer || "00:00",
+            subtitle: isTemplateSession
+              ? `${completedTemplateExercises}/${totalTemplateExercises} exercícios concluídos`
+              : "Continue. Um exercício por vez.",
+            icon: isTemplateSession ? "📋" : "🔥",
+            color: T.accent,
+            bg: `${T.accent}10`,
+            border: `${T.accent}30`,
+          }
+        : {
+            eyebrow: "Pronto para treinar",
+            title: "Apareça hoje.",
+            subtitle: "Comece simples. O importante é registrar.",
+            icon: "🍑",
+            color: T.accent,
+            bg: T.bgCard,
+            border: T.bgCardBorder,
+          };
 
   return (
     <div>
@@ -426,84 +454,27 @@ export default function SessionView({
             </div>
           ) : (
             (session[group.key] || []).map((exercise) => (
-              <div
+              <SetRow
                 key={exercise.id}
-                style={{
-                  opacity: isTemplateSession && exercise.completed ? 0.72 : 1,
+                previous={previousExercise(data, exercise.machine, session.id)}
+                onReplace={() => {
+                  setSwap(exercise);
+                  setModal(group.key);
                 }}
-              >
-                {isTemplateSession && (
-                  <button
-                    onClick={() => toggleExerciseCompleted(group.key, exercise)}
-                    disabled={readonly}
-                    style={{
-                      width: "100%",
-                      background: exercise.completed
-                        ? `${T.green}14`
-                        : T.bgCard,
-                      border: `1px solid ${
-                        exercise.completed ? `${T.green}40` : T.bgCardBorder
-                      }`,
-                      borderRadius: "14px",
-                      padding: "10px 12px",
-                      marginBottom: "8px",
-                      cursor: readonly ? "default" : "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "10px",
-                      fontFamily: "'DM Sans',sans-serif",
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: "24px",
-                        height: "24px",
-                        borderRadius: "8px",
-                        background: exercise.completed
-                          ? T.green
-                          : "transparent",
-                        border: `1px solid ${
-                          exercise.completed ? T.green : T.bgCardBorder
-                        }`,
-                        color: "#fff",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: "13px",
-                        fontWeight: 900,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {exercise.completed ? "✓" : ""}
-                    </span>
-
-                    <span
-                      style={{
-                        color: exercise.completed ? T.green : T.text,
-                        fontSize: "13px",
-                        fontWeight: 800,
-                        textAlign: "left",
-                        textDecoration: exercise.completed
-                          ? "line-through"
-                          : "none",
-                      }}
-                    >
-                      {exercise.machine}
-                    </span>
-                  </button>
-                )}
-
-                <ExerciseRow
-                  exercise={exercise}
-                  theme={T}
-                  readonly={readonly}
-                  onChange={(updatedExercise) =>
-                    updateExercise(group.key, exercise.id, updatedExercise)
-                  }
-                  onDelete={() => deleteExercise(group.key, exercise.id)}
-                  onShowHistory={() => setHistModal(exercise.id)}
-                />
-              </div>
+                onMove={(delta) => move(group.key, exercise.id, delta)}
+                memory={memory[exercise.machine]}
+                onMemory={(note) =>
+                  onMemory({ ...memory, [exercise.machine]: note })
+                }
+                exercise={exercise}
+                theme={T}
+                readonly={readonly}
+                onChange={(updatedExercise) =>
+                  updateExercise(group.key, exercise.id, updatedExercise)
+                }
+                onDelete={() => deleteExercise(group.key, exercise.id)}
+                onShowHistory={() => setHistModal(exercise.id)}
+              />
             ))
           )}
         </div>
@@ -514,9 +485,12 @@ export default function SessionView({
           group={modal}
           theme={T}
           onAdd={(machine) => addExercise(modal, machine)}
-          onClose={() => setModal(null)}
+          onClose={() => {
+            setModal(null);
+            setSwap(null);
+          }}
           existingMachines={(session[modal] || []).map(
-            (exercise) => exercise.machine
+            (exercise) => exercise.machine,
           )}
           allSessions={data || []}
         />
@@ -525,7 +499,18 @@ export default function SessionView({
       {histExercise && (
         <HistoryModal
           machine={histExercise.machine}
-          history={histExercise.weightHistory || []}
+          history={Array.from(
+            new Map(
+              data
+                .flatMap((item) => [
+                  ...(item.lower || []),
+                  ...(item.upper || []),
+                ])
+                .filter((e) => e.machine === histExercise.machine)
+                .flatMap((e) => e.weightHistory || [])
+                .map((entry) => [JSON.stringify(entry), entry]),
+            ).values(),
+          )}
           theme={T}
           onClose={() => setHistModal(null)}
         />

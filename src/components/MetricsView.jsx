@@ -1,3 +1,4 @@
+import { exerciseVolume as volume } from "../lib/sets";
 import { useState } from "react";
 import { getPersona } from "../lib/personas";
 import {
@@ -45,8 +46,6 @@ export default function MetricsView({
     ? Math.round(totalMinutes / durations.length)
     : 0;
 
-  const volume = (ex) =>
-    (parseFloat(ex.weight) || 0) * (parseFloat(ex.series) || 1);
   const totalKgLifted = allExercises.reduce((acc, ex) => acc + volume(ex), 0);
   let sum = 0;
   const trend = [...sessions]

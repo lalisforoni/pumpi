@@ -1,3 +1,4 @@
+import Clubs from "./friends/Clubs";
 import { UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -219,6 +220,7 @@ export default function FriendsView({ theme, user, sessions, store }) {
           ["friends", "Amigos"],
           ["battles", "Progresso"],
           ["list", "Batalhas"],
+          ["clubs", "Clubes"],
         ].map(([id, name]) => (
           <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
             {name}
@@ -228,6 +230,7 @@ export default function FriendsView({ theme, user, sessions, store }) {
           </button>
         ))}
       </div>
+      {tab==="clubs" && <Clubs/>}
       {loading && !hasAnyFriendData && (
         <Card>
           <p

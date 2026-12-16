@@ -1,3 +1,4 @@
+import {exerciseVolume} from "./sets.js";
 export const LEVELS = [
   { min: 1, label: "Peach Seed", desc: "1–10 treinos" },
   { min: 11, label: "Peach Grow", desc: "11–50 treinos" },
@@ -195,12 +196,7 @@ export function calcWorkoutVolume(session = {}) {
     ...(session.upper || []),
   ];
 
-  return exercises.reduce((total, exercise) => {
-    const weight = parseFloat(exercise.weight) || 0;
-    const series = parseFloat(exercise.series) || 1;
-
-    return total + weight * series;
-  }, 0);
+  return exercises.reduce((total, exercise) => total + exerciseVolume(exercise), 0);
 }
 
 export function getCompletionMessage() {
