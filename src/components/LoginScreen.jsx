@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
-import { supabase, requestPasswordReset, createRecoveryClient, recoveryCodesEnabled } from "../lib/supabase";
+import { useRef, useState, useEffect } from "react";
+import { supabase, loginProviders, startOAuth, requestPasswordReset, createRecoveryClient, recoveryCodesEnabled } from "../lib/supabase";
 
-export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recovery, onRecoveryDone, signingOut, recoveryEmail }) {
+export default function LoginScreen({ theme, onLogin, oauthFailed, onOffline, onCancel, recovery, onRecoveryDone, signingOut, recoveryEmail }) {
   const T = theme;
 
   const [mode, setMode] = useState("login");
@@ -9,7 +9,36 @@ export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recov
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(oauthFailed ? "Login não concluído. Tente novamente ou entre com e-mail." : "");
+  const [providers, setProviders] = useState([]);
+  useEffect(() => {
+    if (recovery || recoveryEmail) return;
+    const controller = new AbortController();
+    function refresh(event) {
+      if (event?.persisted) setLoading(false);
+      loginProviders(controller.signal).then(setProviders).catch(() => setProviders([]));
+    }
+    refresh();
+    window.addEventListener("online", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [recovery, recoveryEmail]);
+
+  async function socialLogin(provider) {
+    setError("");
+    setSuccess("");
+    setLoading(true);
+    try {
+      await startOAuth(provider);
+    } catch {
+      setLoading(false);
+      setError("Conecte-se à internet e tente entrar novamente.");
+    }
+  }
   const [success, setSuccess] = useState("");
   const [code, setCode] = useState("");
   const [codeStep, setCodeStep] = useState(recoveryEmail ? "request" : null);
@@ -448,6 +477,22 @@ export default function LoginScreen({ theme, onLogin, onOffline, onCancel, recov
           >
             Esqueci minha senha
           </button>
+        )}
+        {providers.length > 0 && (
+          <div style={{ marginTop: 18, textAlign: "center" }}>
+            {providers.map(provider => (
+              <button key={provider} type="button" disabled={loading || signingOut}
+                onClick={() => socialLogin(provider)}
+                style={{ ...inputStyle, fontWeight: 600, cursor: "pointer",
+                  background: provider === "apple" ? "#000" : "#fff",
+                  color: provider === "apple" ? "#fff" : "#202124" }}>
+                Continuar com {provider === "apple" ? "Apple" : "Google"}
+              </button>
+            ))}
+            <small style={{ color: T.textMuted }}>
+              Já tem conta? Use o mesmo e-mail. Ocultar o e-mail na Apple pode criar uma conta separada.
+            </small>
+          </div>
         )}
         <button onClick={onOffline} disabled={loading} style={{ ...inputStyle, marginTop: 14 }}>
           Usar sem conta

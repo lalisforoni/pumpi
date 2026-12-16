@@ -7,6 +7,10 @@ export async function sendFile(file) {
       if (e.name === "AbortError") return;
     }
   }
+  downloadFile(file);
+}
+
+export function downloadFile(file) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
   a.download = file.name;

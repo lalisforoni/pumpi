@@ -349,3 +349,49 @@ test("participa de um clube, publica check-in sem foto e vê a meta",async({page
   await expect(page.getByText("Convidar por código")).toHaveCount(0);
   if(process.env.CAPTURE)await page.screenshot({path:process.env.CAPTURE+"/Clube.png"});
 });
+
+for (const provider of ["google", "apple"]) {
+  test("login PKCE a partir do modo local com " + provider, async ({ page, context }) => {
+    let verified = false;
+    await context.route(authHost + "/**", async route => {
+      const req = route.request();
+      const { pathname, searchParams } = new URL(req.url());
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (pathname === "/auth/v1/settings")
+        return route.fulfill({ headers, json: { external: { [provider]: true } } });
+      if (pathname === "/auth/v1/authorize") {
+        expect(searchParams.get("provider")).toBe(provider);
+        expect(searchParams.get("code_challenge")).toBeTruthy();
+        const redirect = new URL(searchParams.get("redirect_to"));
+        expect(redirect.searchParams.get("oauth")).toBe(provider);
+        redirect.searchParams.set("code", "test-code");
+        return route.fulfill({ status: 302, headers: { location: redirect.href } });
+      }
+      if (pathname === "/auth/v1/token") {
+        const body = req.postDataJSON();
+        verified = searchParams.get("grant_type") === "pkce" && body.auth_code === "test-code" && !!body.code_verifier;
+        return route.fulfill({ headers, json: session("a") });
+      }
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto("/");
+    await page.getByText("Usar sem conta").click();
+    await page.getByRole("button", { name: /Perfil/ }).click();
+    await page.getByText("Entrar em uma conta").click();
+    await page.getByText(provider === "google" ? "Continuar com Google" : "Continuar com Apple").click();
+    await expect(page.getByRole("button", { name: /Perfil/ })).toBeVisible();
+    expect(verified).toBe(true);
+    expect(new URL(page.url()).search).toBe("");
+    await page.getByRole("button", { name: /Perfil/ }).click();
+    await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+  });
+}
+
+test("cancelamento mantém acesso por senha e uso local", async ({ page }) => {
+  await page.goto("/?oauth=apple#error=access_denied");
+  await expect(page.getByText(/Login não concluído/)).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  await expect(page.getByRole("button", { name: "Entrar na conta" })).toBeEnabled();
+  await page.getByText("Usar sem conta").click();
+  await expect(page.getByRole("button", { name: /Fichas/ })).toBeVisible();
+});

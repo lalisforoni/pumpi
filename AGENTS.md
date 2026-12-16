@@ -33,3 +33,8 @@
 - O arquivo compartilhado contém somente a prescrição. Exija revisão antes de criar outra ficha e mantenha OCR e leitura do PDF no aparelho. A memória da máquina pertence ao espaço local.
 - Clubes dependem da migração opcional documentada em [Validação e ativação](docs/pumpi-21.md). Preserve o isolamento dos treinos, a verificação de participação na função e o limite diário por pessoa e clube. Não aplique SQL na revisão.
 - O Story abre em Transparente e mantém o fundo vazio no PNG. O quadriculado é apenas CSS da prévia. Valide os pixels do arquivo baixado em e2e/training.spec.js.
+
+## Acesso social e compartilhamento
+
+- Consulte as opções públicas de Auth do Supabase antes de apresentar Google ou Apple. Se a rede falhar, mantenha o login tradicional e o acesso offline. Separe o retorno PKCE iniciado nesta aba da recuperação de senha. O identificador do espaço é sempre o ID confirmado pelo Supabase. Nunca combine históricos por endereço de e-mail.
+- A ação Compartilhar abre a prévia do treino. Ofereça salvar o PNG transparente mesmo quando o compartilhamento nativo estiver disponível.
